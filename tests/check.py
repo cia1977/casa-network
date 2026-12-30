@@ -16,3 +16,21 @@ m=runpy.run_path(str(c/'metrics.py'))
 assert [m['connectivity'](s) for s in ('on','off','unknown','unavailable',None)]==[True,False,None,None,None]
 assert m['missing'](['0','normal','on','off','unknown',None,'unavailable'])==3
 print('OK: sources, metadata, translations, WAN and missing states')
+from types import SimpleNamespace
+d=runpy.run_path(str(c/'discovery.py'))
+discover=d['discover']
+def router(name):
+    return [SimpleNamespace(platform='synology_srm_router',device_id=name,disabled_by=None,
+            translation_key='port_link' if k.startswith('port_') else k,unique_id=name+'_'+k,
+            domain='binary_sensor' if v in d['BINARY'] else 'sensor',
+            entity_id=('binary_sensor.' if v in d['BINARY'] else 'sensor.')+name+'_'+v)
+            for k,v in d['KEYS'].items()]
+a,b=router('a'),router('b')
+assert len(discover(a,{}))==15
+assert discover(a,{'rx':'sensor.manual'})['rx']=='sensor.manual'
+assert discover(a+b,{})=={}
+assert discover(a+b,{'online':'binary_sensor.b_online'})['lan4']=='binary_sensor.b_lan4'
+assert discover(a,{'auto_srm':False,'cpu':'sensor.cpu'})=={'cpu':'sensor.cpu'}
+a[-1].disabled_by='user'
+assert 'wired' not in discover(a,{})
+print('OK: 15 SRM bindings, manual choices, multiple routers, disabled sensors')

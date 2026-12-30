@@ -4,6 +4,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
+from .discovery import BINARY
 from .const import DEFAULTS, DOMAIN, GROUPS
 
 
@@ -42,14 +43,17 @@ class Sources(config_entries.OptionsFlowWithReload):
         if user_input is not None:
             for key in GROUPS[group]:
                 current.pop(key, None)
-                if user_input.get(key):
+                if key == "auto_srm" or user_input.get(key):
                     current[key] = user_input[key]
             return self.async_create_entry(title="", data=current)
         registry = er.async_get(self.hass)
         excluded = [e.entity_id for e in registry.entities.values() if e.platform == DOMAIN]
         fields = {}
         for key in GROUPS[group]:
-            domain = "binary_sensor" if key == "online" else (
+            if key == "auto_srm":
+                fields[vol.Required(key, default=current.get(key, True))] = bool
+                continue
+            domain = "binary_sensor" if key in BINARY else (
                 ["binary_sensor", "sensor"] if key == "cable" else "sensor")
             fields[vol.Optional(key)] = EntitySelector(EntitySelectorConfig(domain=domain, exclude_entities=excluded))
         return self.async_show_form(

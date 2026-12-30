@@ -21,8 +21,9 @@
       },
       "router": {
         "title": "Router és internet",
-        "description": "Csak a rendelkezésre álló méréseket válaszd ki. Az üres mező kikapcsolja az adott adatforrást.",
+        "description": "Az üres mezőket az SRM automatikusan kitölti a panelen. Több router esetén válaszd ki a WAN-kapcsolatot. A kézi választás elsőbbséget élvez.",
         "data": {
+          "auto_srm": "SRM automatikus felismerése",
           "online": "Internetkapcsolat · bekapcsolva = elérhető",
           "latency": "Válaszidő",
           "rx": "Router letöltés",
@@ -32,7 +33,13 @@
           "wifi5": "5 GHz-es kliensek",
           "wired": "Vezetékes kliensek",
           "rcpu": "Router CPU",
-          "rram": "Router memória"
+          "rram": "Router memória",
+          "nat": "NAT mögött",
+          "wanport": "WAN port",
+          "lan1": "LAN 1",
+          "lan2": "LAN 2",
+          "lan3": "LAN 3",
+          "lan4": "LAN 4"
         }
       },
       "modem": {

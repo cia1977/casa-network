@@ -3,6 +3,8 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
+from homeassistant.helpers import entity_registry as er
+from .discovery import discover
 from .const import DOMAIN, PATH, VERSION
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -10,6 +12,7 @@ URL = "/casa-network-assets/panel.js"
 
 
 async def async_setup_entry(hass, entry):
+    entry.runtime_data = discover(er.async_get(hass).entities.values(), entry.options)
     if DOMAIN not in hass.data:
         await hass.http.async_register_static_paths([
             StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
@@ -19,7 +22,7 @@ async def async_setup_entry(hass, entry):
         hass, frontend_url_path=PATH, webcomponent_name="casa-network-panel",
         sidebar_title="Casa Network", sidebar_icon="mdi:lan",
         module_url=f"{URL}?v={VERSION}", require_admin=True,
-        config={"sources": dict(entry.options), "version": VERSION},
+        config={"sources": entry.runtime_data, "version": VERSION},
     )
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

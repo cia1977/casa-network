@@ -21,8 +21,9 @@
       },
       "router": {
         "title": "Router and internet",
-        "description": "Select existing entities only. Clear a field to remove its binding.",
+        "description": "Empty fields use detected SRM sources on the panel. For multiple routers select a WAN connection. Manual choices take priority.",
         "data": {
+          "auto_srm": "Detect SRM automatically",
           "online": "Internet connectivity · on = reachable",
           "latency": "Latency",
           "rx": "Router download",
@@ -32,7 +33,13 @@
           "wifi5": "5 GHz clients",
           "wired": "Wired clients",
           "rcpu": "Router CPU",
-          "rram": "Router RAM"
+          "rram": "Router RAM",
+          "nat": "Behind NAT",
+          "wanport": "WAN port",
+          "lan1": "LAN 1",
+          "lan2": "LAN 2",
+          "lan3": "LAN 3",
+          "lan4": "LAN 4"
         }
       },
       "modem": {

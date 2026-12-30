@@ -4,7 +4,7 @@ from .metrics import missing
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([Missing(entry, "missing", entry.options.values())])
+    async_add_entities([Missing(entry, "missing", entry.runtime_data.values())])
 
 
 class Missing(SourceMixin, SensorEntity):

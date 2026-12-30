@@ -4,7 +4,7 @@ from .metrics import connectivity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    if source := entry.options.get("online"):
+    if source := entry.runtime_data.get("online"):
         async_add_entities([Wan(entry, "wan", [source])])
 
 

@@ -30,3 +30,9 @@ assert.equal(ctx.timeline([time(10,'off')],100,200).down,100);
  assert.ok(p.shadowRoot.innerHTML.includes('Nincs beállítva'));
  console.log('OK: four views, history, missing data, output escaping');
 })().catch(err=>{console.error(err);process.exitCode=1})
+const ports=new ctx.Panel();
+ports.cfg={sources:{nat:'binary_sensor.nat',lan1:'binary_sensor.lan1'}};
+ports.h={states:{'binary_sensor.nat':{state:'on'},'binary_sensor.lan1':{state:'off'}}};
+assert.match(ports.metric('nat'),/Igen/);
+assert.match(ports.metric('lan1'),/Nincs kapcsolat/);
+assert.doesNotMatch(ports.metric('lan1'),/Kiesés/);

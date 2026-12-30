@@ -1,9 +1,9 @@
 DOMAIN = "casa_network"
 PATH = "casa-network"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 # Ordered lists specify the editable bindings, not router credentials.
 GROUPS = {
-    "router": ("online", "latency", "rx", "tx", "clients", "wifi24", "wifi5", "wired", "rcpu", "rram"),
+    "router": ("online", "latency", "rx", "tx", "clients", "wifi24", "wifi5", "wired", "rcpu", "rram", "nat", "wanport", "lan1", "lan2", "lan3", "lan4", "auto_srm"),
     "modem": ("cable", "ds", "us", "snr", "errors", "modem_temp", "modem_uptime"),
     "system": ("cpu", "ram", "temp", "volume", "space", "used", "nasrx", "nastx",
                "hacpu", "hatemp", "disk", "backup", "drive1", "drive2", "drive3", "drive4",

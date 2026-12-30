@@ -4,7 +4,7 @@ Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét, aranyszínű
 
 ## Telepítés
 
-Az első tesztverzióhoz Home Assistant 2026.12.0 vagy újabb szükséges.
+A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 
 1. A HACS egyéni tárolóihoz add hozzá a https://github.com/cia1977/casa-network címet **Integráció** típusú tárolóként. Töltsd le a Casa Networköt.
 2. Kézi telepítés esetén az első lépés helyett másold a csomagból a teljes `custom_components/casa_network` mappát a `/config/custom_components/` könyvtárba.
@@ -23,3 +23,9 @@ Minden mező opcionális. Az ismeretlen WAN-állapotot a rendszer külön kezeli
 ## Ellenőrzés
 
 Futtasd a tároló gyökeréből a `python3 tests/check.py` és a `node tests/panel.cjs` parancsot. A tesztek szimulált adatokkal futnak. A valódi eszközökkel végzett kipróbálás még hátravan.
+
+## Synology SRM automatikus felismerése · 0.2.0
+
+A [Synology SRM Router](https://github.com/eizedev/ha-synology-srm-router) beállítása után indítsd újra a Home Assistantot vagy töltsd újra a Casa Network integrációt. A panel induláskor a Home Assistant entitásjegyzékéből választ. Az automatikus értékek a panelen láthatók, a beállítások üres mezői kézi felülbírálásra szolgálnak. A Router és internet menüben az automatikus párosítás kikapcsolható.
+
+A WAN-kártya az SRM IPv4-kapcsolatának állapotát mutatja. A fizikai portok állapota ettől független. A forgalmi értékek az SRM által közölt összesített sebességek. A NAT-jelzésből önmagában nem derül ki, elérhető-e a kezelőfelület az internetről. A válaszidő és a modem méréseihez külön adatforrás kell.

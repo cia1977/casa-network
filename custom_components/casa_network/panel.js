@@ -1,6 +1,7 @@
 // Casa Network · only reads states and Recorder history from this HA session.
 const names = {
- online:"Kapcsolat", latency:"Válaszidő",rx:"Letöltés",tx:"Feltöltés",clients:"Kliensek",wifi24:"2,4 GHz",wifi5:"5 GHz",wired:"Vezetékes",rcpu:"Router CPU",rram:"Router RAM",
+ nat:"NAT mögött",wanport:"WAN port",lan1:"LAN 1",lan2:"LAN 2",lan3:"LAN 3",lan4:"LAN 4",
+ online:"WAN-kapcsolat", latency:"Válaszidő",rx:"Letöltés",tx:"Feltöltés",clients:"Kliensek",wifi24:"2,4 GHz",wifi5:"5 GHz",wired:"Vezetékes",rcpu:"Router CPU",rram:"Router RAM",
  cable:"DOCSIS",ds:"Letöltési jelszint",us:"Feltöltési jelszint",snr:"Jel-zaj viszony",errors:"Javíthatatlan hibák",modem_temp:"Modemhőmérséklet",modem_uptime:"Üzemidő",
  cpu:"CPU",ram:"Memória",temp:"Hőmérséklet",volume:"1. kötet",space:"Kötethasználat",used:"Felhasznált hely",nasrx:"NAS letöltés",nastx:"NAS feltöltés",
  hacpu:"CPU",hatemp:"Hőmérséklet",disk:"Szabad SSD",backup:"Utolsó mentés"
@@ -90,7 +91,9 @@ class CasaNetwork extends HTMLElement{
   let v=!id?'Nincs beállítva':'Nincs adat',color='none';
   if(valid(s)){
     color=['rx','ds','space','clients'].includes(k)?'gold':'';
-    if(id.startsWith('binary_sensor.')){v=x==='on'?'Elérhető':'Kiesés';color=x==='on'?'good':'bad'}
+    if(k==='nat')v=x==='on'?'Igen':'Nem';
+    else if(['wanport','lan1','lan2','lan3','lan4'].includes(k)){v=x==='on'?'Csatlakoztatva':'Nincs kapcsolat';color=x==='on'?'good':'none'}
+    else if(id.startsWith('binary_sensor.')){v=x==='on'?'Elérhető':'Kiesés';color=x==='on'?'good':'bad'}
     else if(k==='backup'&&Number.isFinite(Date.parse(x)))v=when(x);
     else v=(x==='normal'?'Rendben':Number.isFinite(+x)?fmt(x):x)+(u?' '+u:'');
   }
@@ -131,11 +134,11 @@ class CasaNetwork extends HTMLElement{
   const sys=()=>group('Synology DS918+',['cpu','ram','temp','space'])+group('Home Assistant',['hacpu','hatemp','disk','backup']);
   const pages=[
    ()=>group('Internet és router',['online','rx','tx','clients'])+this.uptime()+graphs('rx','tx')+group('KAON · DOCSIS 3.1',['ds','us','snr','errors'])+sys(),
-   ()=>group('Synology RT6600ax',['online','latency','rcpu','rram','clients','wifi24','wifi5','wired'])+this.uptime()+group('Adatforgalom',['rx','tx'])+graphs('rx','tx')+this.plot('latency','#89e8cd'),
+   ()=>group('Synology RT6600ax',['online','nat','rcpu','rram','clients','wifi24','wifi5','wired'])+this.uptime()+group('Ethernet-portok',['wanport','lan1','lan2','lan3','lan4',...(this.ids.latency?['latency']:[])])+group('Router forgalma',['rx','tx'])+graphs('rx','tx')+this.plot('latency','#89e8cd'),
    ()=>group('KAON · DOCSIS 3.1',['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i]))];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.1.0 · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.2.0 · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${pages[this.tab]()}
   <p class="note">${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. <a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a></p></main>`;
   if(focus)this.shadowRoot.querySelector(focus.key?'[data-key="'+focus.key+'"]':'[aria-pressed=true]')?.focus({preventScroll:true})
  }
