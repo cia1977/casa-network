@@ -52,3 +52,7 @@ A találat tájékoztató jellegű. A CG3000 vagy CG3006 jelölést csak egyért
 ### Tesztelés
 
 A Python- és panelteszteken kívül a `python3 tests/direct.py` parancs egy helyi, ideiglenes HTTPS-kiszolgálóval teszteli a klienst. Az aiohttp és az OpenSSL szükséges hozzá. A kommunikáció megtervezéséhez az [aiosynologysrm nyilvános API-leírásait és mintáit](https://github.com/eizedev/aiosynologysrm) és a [Telekom eszközök dokumentációját](https://github.com/poli27/Magyar-Telekom-hgw-ont) használtuk. A két projekt kódját a Casa Network nem telepíti.
+
+### KAON kézi beállítás · 0.3.1
+
+Az Újrakonfigurálás menüben válaszd a **KAON kézi beállítás** pontot, vagy folytasd itt, ha az automatikus keresés elérte a belépőoldalt, de nem talált egyértelmű típust. A KAON és a KAON QuantumWide megnevezés is használható ismeretlen modell esetén. CG3000 vagy CG3006 típust csak ellenőrzött adat alapján adj meg. A cím és megnevezés mentése nem lép be a modembe, és nem indít mérést. A tanúsítványhibát az automatikus kereső továbbra is külön jelzi.

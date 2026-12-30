@@ -15,11 +15,28 @@ def identify(text):
     return None
 
 
-async def detect(host, fingerprint=""):
+def local_address(host):
     try:
         ip = IPv4Address(host)
         if not any(ip in net for net in LOCAL):
             raise ValueError
+        return str(ip)
+    except ValueError:
+        raise Failure("address") from None
+
+
+MODELS = ("KAON QuantumWide", "KAON CG3000", "KAON CG3006", "KAON")
+
+
+def manual_choice(host, model):
+    if model not in MODELS:
+        raise Failure("no_model")
+    return {"host": local_address(host), "model": model, "manual": True}
+
+
+async def detect(host, fingerprint=""):
+    ip = local_address(host)
+    try:
         pin = re.sub(r"[:\s]", "", fingerprint)
         if fingerprint and not re.fullmatch("[0-9a-fA-F]{64}", pin):
             raise Failure("fingerprint")

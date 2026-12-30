@@ -10,7 +10,8 @@
         "menu_options": {
           "direct": "Közvetlen Synology-kapcsolat",
           "disconnect": "Vissza a Home Assistant érzékelőihez",
-          "kaon": "KAON típusfelismerés"
+          "kaon": "KAON típusfelismerés",
+          "manual_modem": "KAON kézi beállítás"
         }
       },
       "disconnect": {
@@ -40,6 +41,14 @@
       "confirm_model": {
         "title": "{model}",
         "description": "A(z) {host} belépőoldalán talált típusjelzés: {model}. Csak akkor mentsd, ha helyes. Ez a típusnevet állítja be, a DOCSIS-méréseket külön kell bekötni."
+      },
+      "manual_modem": {
+        "title": "KAON kézi beállítás",
+        "description": "Ha a belépőoldalon csak QuantumWide látszik, válaszd a KAON QuantumWide lehetőséget. Ha bizonytalan vagy, maradhat a KAON. A kézi mentés csak a címet és a megnevezést rögzíti. Nem indít kapcsolatot vagy jelszintmérést.",
+        "data": {
+          "host": "Modem helyi IPv4-címe",
+          "model": "Megnevezés"
+        }
       }
     },
     "abort": {

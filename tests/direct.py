@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ["SSL_CERT_FILE"] = cert
     from aiohttp import web
     from test_casa.srm import Router, Failure, READS, parse
-    from test_casa.kaon import identify, detect
+    from test_casa.kaon import identify, detect, manual_choice, MODELS
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
     import hashlib
@@ -32,6 +32,16 @@ assert identify("Kaon CG-3006") == "KAON CG3006"
 assert identify("CG3000 REV1") == "KAON CG3000"
 for text in ["CG3000/CG3006", "CG30001", "1.01.41", "DOCSIS"]:
     assert identify(text) is None
+assert identify("QUANTUMWIDE KAON BROADBAND") is None
+for model in MODELS:
+    assert manual_choice("10.0.0.1",model)==dict(host="10.0.0.1",model=model,manual=True)
+for host,model in [("127.0.0.1","KAON"),("example.com","KAON"),("10.0.0.1","invalid")]:
+    try:
+        manual_choice(host,model)
+    except Failure:
+        pass
+    else:
+        raise AssertionError("Invalid manual choice accepted")
 assert parse({}) == {}
 payload = {
     "stats": {"cpu":{"user_load":2,"system_load":4,"other_load":1},
@@ -77,7 +87,7 @@ async def main():
         return web.json_response({"success":True,"data":payload[k]})
     async def landing(req):
         assert not req.query and "Authorization" not in req.headers and "Cookie" not in req.headers
-        return web.Response(text="<title>KAON CG3006</title>")
+        return web.Response(text=mode.get("page","<title>KAON CG3006</title>"))
     app=web.Application()
     app.router.add_get("/",landing)
     app.router.add_post("/webapi/{path}",api)
@@ -95,6 +105,8 @@ async def main():
                 return real_get(session, f"https://127.0.0.1:{runner.addresses[0][1]}/",**kwargs)
             with patch.object(aiohttp.ClientSession,"get",local_get):
                 assert await detect("127.0.0.1",pin)=="KAON CG3006"
+                mode["page"]="<title>QUANTUMWIDE</title>KAON BROADBAND"
+                await expect(detect("127.0.0.1",pin),"no_model")
                 await expect(detect("127.0.0.1","00"*32),"modem_tls")
         def client(name="router.test",pwd="demo"):
             obj=Router(dict(host="10.0.0.1",port=8001,certificate=name,username="test",password=pwd))

@@ -10,7 +10,8 @@
         "menu_options": {
           "direct": "Direct Synology connection",
           "disconnect": "Use existing Home Assistant sensors",
-          "kaon": "Identify KAON model"
+          "kaon": "Identify KAON model",
+          "manual_modem": "Manual KAON setup"
         }
       },
       "disconnect": {
@@ -40,6 +41,14 @@
       "confirm_model": {
         "title": "{model}",
         "description": "Model hint from {host}: {model}. Save only if correct. DOCSIS data still needs a source."
+      },
+      "manual_modem": {
+        "title": "Manual KAON setup",
+        "description": "If the login page only shows QuantumWide, choose KAON QuantumWide. If unsure, keep KAON. This saves only the address and label, without connecting or reading signal levels.",
+        "data": {
+          "host": "Local modem IPv4",
+          "model": "Label"
+        }
       }
     },
     "abort": {

@@ -5,7 +5,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
-from .kaon import detect
+from .kaon import MODELS, detect, manual_choice
 from .srm import Router, Failure
 from .discovery import BINARY
 from .const import DEFAULTS, DOMAIN, GROUPS
@@ -25,7 +25,7 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input=None):
         entry = self._get_reconfigure_entry()
         if user_input is None:
-            return self.async_show_menu(step_id="reconfigure", menu_options=["direct", "kaon", "disconnect"])
+            return self.async_show_menu(step_id="reconfigure", menu_options=["direct", "kaon", "manual_modem", "disconnect"])
         return await self.async_step_direct(user_input)
 
     async def async_step_kaon(self, user_input=None):
@@ -35,6 +35,9 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
             try:
                 model = await detect(user_input["host"], user_input.get("fingerprint", ""))
             except Failure as err:
+                if str(err) == "no_model":
+                    self._unidentified = user_input["host"]
+                    return await self.async_step_manual_modem()
                 errors["base"] = str(err)
             else:
                 self._candidate = {"host": user_input["host"], "model": model}
@@ -43,6 +46,24 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="kaon", errors=errors, data_schema=vol.Schema({
             vol.Required("host", default=host): str,
             vol.Optional("fingerprint"): str,
+        }))
+
+    async def async_step_manual_modem(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        saved = entry.data.get("kaon", {})
+        errors = {}
+        if user_input is not None:
+            try:
+                choice = manual_choice(user_input["host"].strip(), user_input["model"])
+            except Failure as err:
+                errors["base"] = str(err)
+            else:
+                return self.async_update_reload_and_abort(entry, data_updates={"kaon": choice})
+        host = getattr(self, "_unidentified", saved.get("host", ""))
+        default = saved.get("model", "KAON") if saved.get("host") == host else "KAON"
+        return self.async_show_form(step_id="manual_modem", errors=errors, data_schema=vol.Schema({
+            vol.Required("host", default=host): str,
+            vol.Required("model", default=default): vol.In(list(MODELS)),
         }))
 
     async def async_step_confirm_model(self, user_input=None):
