@@ -4,7 +4,7 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.helpers import entity_registry as er
-from .native import BOOL, LABELS, Poller, uid
+from .native import BOOL, LABELS, MODEM, ModemPoller, Poller, uid
 from .discovery import discover
 from .const import DOMAIN, PATH, VERSION
 
@@ -29,7 +29,19 @@ async def async_setup_entry(hass, entry):
                 sources[key] = item.entity_id
             else:
                 sources.pop(key, None)
-    entry.runtime_data = {"sources": sources, "poller": poller}
+    modem = None
+    if entry.data.get("cg3006"):
+        modem = ModemPoller(hass, entry)
+        await modem.async_refresh()
+        for key in MODEM:
+            item = registry.async_get_or_create(
+                "binary_sensor" if key == "cable" else "sensor", DOMAIN, uid(entry, key),
+                config_entry=entry, suggested_object_id="casa_network_cg3006_" + key)
+            if item.disabled_by is None:
+                sources[key] = item.entity_id
+            else:
+                sources.pop(key, None)
+    entry.runtime_data = {"sources": sources, "poller": poller, "modem": modem}
     if DOMAIN not in hass.data:
         await hass.http.async_register_static_paths([
             StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
@@ -39,7 +51,7 @@ async def async_setup_entry(hass, entry):
         hass, frontend_url_path=PATH, webcomponent_name="casa-network-panel",
         sidebar_title="Casa Network", sidebar_icon="mdi:lan",
         module_url=f"{URL}?v={VERSION}", require_admin=True,
-        config={"model": entry.data.get("kaon", {}).get("model"), "sources": sources, "direct": poller is not None, "version": VERSION},
+        config={"cg": modem is not None, "model": "KAON CG3006" if modem else entry.data.get("kaon", {}).get("model"), "sources": sources, "direct": poller is not None, "version": VERSION},
     )
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

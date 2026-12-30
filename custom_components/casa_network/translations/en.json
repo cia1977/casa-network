@@ -6,12 +6,14 @@
         "description": "Local read-only overview in Hungarian. Recognised NAS and system sensors are linked automatically. Use Configure to select additional sources."
       },
       "reconfigure": {
-        "title": "Casa Network · SRM",
+        "title": "Casa Network",
         "menu_options": {
           "direct": "Direct Synology connection",
           "disconnect": "Use existing Home Assistant sensors",
           "kaon": "Identify KAON model",
-          "manual_modem": "Manual KAON setup"
+          "manual_modem": "Manual KAON setup",
+          "cg3006": "Direct KAON CG3006 connection",
+          "remove_cm": "Remove CG3006 connection"
         }
       },
       "disconnect": {
@@ -49,6 +51,20 @@
           "host": "Local modem IPv4",
           "model": "Label"
         }
+      },
+      "remove_cm": {
+        "title": "Remove CG3006 connection",
+        "description": "Remove the modem credentials from this integration and keep the SRM configuration."
+      },
+      "cg3006": {
+        "title": "Direct KAON CG3006 connection",
+        "description": "Experimental read-only client. Use the modem admin password and verified modem certificate fingerprint. Home Assistant stores the password locally after a test read.",
+        "data": {
+          "host": "Modem IPv4",
+          "fingerprint": "Certificate SHA-256",
+          "password": "Modem password (admin)",
+          "interval": "Interval in seconds (60–1800)"
+        }
       }
     },
     "abort": {
@@ -67,7 +83,11 @@
       "fingerprint": "Invalid SHA-256 fingerprint.",
       "modem_tls": "Cannot verify modem certificate.",
       "no_model": "No unambiguous CG3000 or CG3006 model found.",
-      "modem_offline": "Modem unreachable."
+      "modem_offline": "Modem unreachable.",
+      "cm_auth": "Modem login rejected.",
+      "cm_model": "Cannot verify CG3006 identity.",
+      "cm_data": "DOCSIS data unavailable or invalid.",
+      "cm_tls": "Both ports must use the verified modem certificate."
     }
   },
   "options": {

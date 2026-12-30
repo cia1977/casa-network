@@ -5,6 +5,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from .cg3006 import Modem
 from .kaon import MODELS, detect, manual_choice
 from .srm import Router, Failure
 from .discovery import BINARY
@@ -25,8 +26,41 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input=None):
         entry = self._get_reconfigure_entry()
         if user_input is None:
-            return self.async_show_menu(step_id="reconfigure", menu_options=["direct", "kaon", "manual_modem", "disconnect"])
+            choices = ["direct", "cg3006"]
+            if "cg3006" in entry.data:
+                choices.append("remove_cm")
+            else:
+                choices.extend(["kaon", "manual_modem"])
+            return self.async_show_menu(step_id="reconfigure", menu_options=choices + ["disconnect"])
         return await self.async_step_direct(user_input)
+
+    async def async_step_cg3006(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        saved = entry.data.get("cg3006", {})
+        defaults = user_input or saved or entry.data.get("kaon", {})
+        errors = {}
+        if user_input is not None:
+            try:
+                await Modem(user_input).sample()
+            except Failure as err:
+                errors["base"] = str(err)
+            else:
+                return self.async_update_reload_and_abort(entry, data_updates={"cg3006": dict(user_input)})
+        return self.async_show_form(step_id="cg3006", errors=errors, data_schema=vol.Schema({
+            vol.Required("host", default=defaults.get("host", "")): str,
+            vol.Required("fingerprint", default=defaults.get("fingerprint", "")): str,
+            vol.Required("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required("interval", default=defaults.get("interval", 180)): vol.All(
+                vol.Coerce(int), vol.Range(min=60, max=1800)),
+        }))
+
+    async def async_step_remove_cm(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            data = dict(entry.data)
+            data.pop("cg3006", None)
+            return self.async_update_reload_and_abort(entry, data=data)
+        return self.async_show_form(step_id="remove_cm", data_schema=vol.Schema({}))
 
     async def async_step_kaon(self, user_input=None):
         entry = self._get_reconfigure_entry()

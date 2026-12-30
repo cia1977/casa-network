@@ -6,12 +6,14 @@
         "description": "Helyi, csak olvasható hálózati áttekintés. A felismert NAS és rendszerérzékelők automatikusan megjelennek. A többit a Beállítás gombbal választhatod ki."
       },
       "reconfigure": {
-        "title": "Casa Network · SRM",
+        "title": "Casa Network",
         "menu_options": {
           "direct": "Közvetlen Synology-kapcsolat",
           "disconnect": "Vissza a Home Assistant érzékelőihez",
           "kaon": "KAON típusfelismerés",
-          "manual_modem": "KAON kézi beállítás"
+          "manual_modem": "KAON kézi beállítás",
+          "cg3006": "Közvetlen KAON CG3006-kapcsolat",
+          "remove_cm": "CG3006-kapcsolat törlése"
         }
       },
       "disconnect": {
@@ -49,6 +51,20 @@
           "host": "Modem helyi IPv4-címe",
           "model": "Megnevezés"
         }
+      },
+      "remove_cm": {
+        "title": "CG3006-kapcsolat törlése",
+        "description": "A modem mentett belépési adatai törlődnek ebből az integrációból. Az SRM beállításai megmaradnak."
+      },
+      "cg3006": {
+        "title": "Közvetlen KAON CG3006-kapcsolat",
+        "description": "Kísérleti, csak olvasásra. A modem admin fiókjának jelszavát és a modem ellenőrzött SHA-256 tanúsítvány-ujjlenyomatát add meg. A Home Assistant helyben tárolja a jelszót. Mentés előtt próbalekérdezés történik.",
+        "data": {
+          "host": "Modem helyi IPv4-címe",
+          "fingerprint": "Modem tanúsítványa · SHA-256",
+          "password": "Modemjelszó (admin)",
+          "interval": "Frissítés másodpercben (60–1800)"
+        }
       }
     },
     "abort": {
@@ -67,7 +83,11 @@
       "fingerprint": "Az SHA-256 ujjlenyomat 64 hexadecimális számjegyből áll.",
       "modem_tls": "A HTTPS-tanúsítvány nem ellenőrizhető. A modem ellenőrzött ujjlenyomatával próbálhatod újra.",
       "no_model": "Az oldal elérhető, de nincs egyértelmű CG3000 vagy CG3006 típusjelzés.",
-      "modem_offline": "A modem nem érhető el ezen a címen."
+      "modem_offline": "A modem nem érhető el ezen a címen.",
+      "cm_auth": "A CG3006 elutasította a belépést. Ellenőrizd az admin fiókot.",
+      "cm_model": "A készülék nem igazolta a CG3006 típust.",
+      "cm_data": "A DOCSIS-válasz nem értelmezhető vagy a művelet nem érhető el.",
+      "cm_tls": "A 443 és 8000 porton azonos, ellenőrzött modemtanúsítvány szükséges."
     }
   },
   "options": {

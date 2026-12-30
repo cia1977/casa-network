@@ -1,10 +1,12 @@
-from .native import BOOL, LABELS, UNITS, Direct
+from .native import MODEM, BOOL, LABELS, UNITS, Direct
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from .entity import SourceMixin
 from .metrics import connectivity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.runtime_data["modem"]:
+        async_add_entities([Reading(entry, k) for k in MODEM if k == "cable"])
     if entry.runtime_data["poller"]:
         async_add_entities([Reading(entry, k) for k in LABELS if k in BOOL])
     if source := entry.runtime_data["sources"].get("online"):

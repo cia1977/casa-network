@@ -1,10 +1,12 @@
-from .native import BOOL, LABELS, UNITS, Direct
+from .native import MODEM, BOOL, LABELS, UNITS, Direct
 from homeassistant.components.sensor import SensorEntity
 from .entity import SourceMixin
 from .metrics import missing
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.runtime_data["modem"]:
+        async_add_entities([Reading(entry, k) for k in MODEM if k != "cable"])
     if entry.runtime_data["poller"]:
         async_add_entities([Reading(entry, k) for k in LABELS if k not in BOOL])
     async_add_entities([Missing(entry, "missing", [v for k, v in entry.runtime_data["sources"].items() if not k.endswith("_speed")])])

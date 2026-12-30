@@ -3,6 +3,7 @@ from datetime import timedelta
 import logging
 
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
+from .cg3006 import Modem
 from .const import DOMAIN
 from .discovery import BINARY
 from .srm import Failure, Router, PORTS
@@ -47,10 +48,10 @@ class Direct(CoordinatorEntity):
     _attr_has_entity_name = True
 
     def __init__(self, entry, key):
-        super().__init__(entry.runtime_data["poller"])
+        super().__init__(entry.runtime_data["modem" if key in MODEM else "poller"])
         self.key = key
         self._attr_unique_id = uid(entry, key)
-        self._attr_name = "SRM " + LABELS[key]
+        self._attr_name = "CG3006 " + MODEM[key] if key in MODEM else "SRM " + LABELS[key]
         self._attr_device_info = {"identifiers": {(DOMAIN, entry.entry_id)}, "name": "Casa Network"}
 
     @property
@@ -60,6 +61,33 @@ class Direct(CoordinatorEntity):
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data or {}
+        if self.key in ("ds_count", "us_count"):
+            return {"channels": data.get("down_rows" if self.key == "ds_count" else "up_rows", [])}
+        if self.key == "errors":
+            return {"measured_channels": data.get("error_channels")}
         if self.key + "_speed" in data:
             return {"link_speed_mbps": data[self.key + "_speed"]}
         return {}
+
+
+MODEM = {
+    "cable":"Kétirányú csatornazár", "ds":"Minimum DS", "ds_max":"Maximum DS",
+    "us":"Maximum US", "us_min":"Minimum US", "snr":"Minimum SNR",
+    "ds_count":"Vételi csatornák", "us_count":"Adási csatornák",
+    "errors":"Javíthatatlan hibák", "modem_uptime":"Üzemidő",
+    "modem_temp":"Hőmérséklet", "cm_status":"Lekérdezés",
+}
+UNITS.update(ds="dBmV",ds_max="dBmV",us="dBmV",us_min="dBmV",snr="dB",modem_temp="°C",modem_uptime="s")
+
+
+class ModemPoller(DataUpdateCoordinator):
+    def __init__(self, hass, entry):
+        self.client = Modem(entry.data["cg3006"])
+        super().__init__(hass, logging.getLogger(__name__), name="Casa Network CG3006",
+                         config_entry=entry, update_interval=timedelta(seconds=entry.data["cg3006"]["interval"]))
+
+    async def _async_update_data(self):
+        try:
+            return {**await self.client.sample(), "cm_status":"ok"}
+        except Failure as err:
+            return {"cm_status":str(err)}

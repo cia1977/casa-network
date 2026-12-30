@@ -11,6 +11,19 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 3. Indítsd újra a Home Assistantot. A **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása** menüben válaszd a **Casa Network** elemet.
 4. A Casa Network **Beállítás** gombjával csoportonként válaszd ki és mentsd az adatforrásokat. Frissítsd a böngészőt, majd nyisd meg a Casa Network oldalsávot.
 
+
+## Közvetlen KAON CG3006 · 0.4.0
+
+A CG3006 esetén nincs szükség más HACS-tárolóra, előzetes típuskeresésre vagy kézi modellmentésre. A kapcsolat opcionális. A korábbi Synology-kapcsolat beállításait megőrzi.
+
+1. Frissítés után indítsd újra a Home Assistantot. Az integráció bejegyzésénél válaszd a **⋮ → Újrakonfigurálás → Közvetlen KAON CG3006-kapcsolat** menüt.
+2. Add meg a modem helyi IPv4-címét és a megbízható forrásból ellenőrzött modemtanúsítvány SHA-256 ujjlenyomatát. A kettőspontok maradhatnak. Add meg helyben a modem admin jelszavát. A frissítés alapesetben 180 másodperc.
+3. Mentés előtt próbaolvasás történik. A modem helyi HTTPS (443) és WSS (8000) szolgáltatásának ugyanazt a megadott tanúsítványt kell bemutatnia. Külső portnyitásra nincs szükség. A Home Assistant helyi konfigurációja tárolja a jelszót. A mentéseket védd. A panel csak az entitások azonosítóit és a megjelenítéshez szükséges beállításokat kapja.
+4. Frissítsd a böngészőt és nyisd meg a **Kábelmodem** lapot. Az adatok a szinkronizált vételi és adási csatornákból készülnek. A minimum SNR, a vételi és adási szélsőértékek és a csatornatáblák mellett az elérhető javíthatatlan hibaszámlálók összege látható. Ez nem napi növekmény. A csatornazár csak azt jelzi, hogy mindkét irányban van legalább egy szinkronizált csatorna. A hőmérséklet és az üzemidő a firmware válaszától függ.
+5. A **CG3006-kapcsolat törlése** menüponttal a mentett modemkapcsolatot külön eltávolíthatod, és visszakapod a korábbi entitásválasztásokat.
+
+A kliens bejelentkezés után csak állapotot és azonosításhoz szükséges modelladatokat olvas. Nem módosít Wi-Fi-, DMZ- vagy más hálózati beállítást. Elutasított belépés után az adott klienspéldány leállítja a próbálkozásokat. Hiba esetén csak a hiba szövegét oszd meg, a jelszót és a nyers modemválaszt ne. A teszt helyi szimulátorral futott. A szolgáltatói firmware eltérései miatt az éles működés még nem igazolt.
+
 ## Mit válasszak ki?
 
 - **Router** – WAN-kapcsolat (bekapcsolt állapot jelent működő kapcsolatot), késleltetés, le- és feltöltés, kliensszám, CPU és memória. Synology SRM esetén a router integrációja által biztosított szenzorok közül válassz. A router helyi elérhetősége önmagában nem jelzi az internetkapcsolatot.
@@ -28,7 +41,7 @@ Futtasd a tároló gyökeréből a `python3 tests/check.py` és a `node tests/pa
 
 A [Synology SRM Router](https://github.com/eizedev/ha-synology-srm-router) beállítása után indítsd újra a Home Assistantot vagy töltsd újra a Casa Network integrációt. A panel induláskor a Home Assistant entitásjegyzékéből választ. Az automatikus értékek a panelen láthatók, a beállítások üres mezői kézi felülbírálásra szolgálnak. A Router és internet menüben az automatikus párosítás kikapcsolható.
 
-A WAN-kártya az SRM IPv4-kapcsolatának állapotát mutatja. A fizikai portok állapota ettől független. A forgalmi értékek az SRM által közölt összesített sebességek. A NAT-jelzésből önmagában nem derül ki, elérhető-e a kezelőfelület az internetről. A válaszidő és a modem méréseihez külön adatforrás kell.
+A WAN-kártya az SRM IPv4-kapcsolatának állapotát mutatja. A fizikai portok állapota ettől független. A forgalmi értékek az SRM által közölt összesített sebességek. A NAT-jelzésből önmagában nem derül ki, elérhető-e a kezelőfelület az internetről. A válaszidőhöz külön adatforrás kell.
 
 ## Közvetlen kapcsolat · 0.3.0
 
@@ -47,7 +60,7 @@ A **Közvetlen Synology-kapcsolat** külön HACS-adatforrás nélkül működik.
 
 A **KAON típusfelismerés** menüben add meg a helyi modem IPv4-címét. A keresés csak ezen a címen, egy alkalommal olvassa a gyökéroldalt. Nincs hálózatpásztázás, átirányítás, bejelentkezés vagy beállításmódosítás. Alapból HTTPS, majd szükség esetén jelszómentes HTTP. Saját tanúsítványnál megadható a modem külön ellenőrzött SHA-256 ujjlenyomata, ilyenkor kizárólag HTTPS-t használ.
 
-A találat tájékoztató jellegű. A CG3000 vagy CG3006 jelölést csak egyértelmű találat és megerősítés után menti. Ha nincs típusjelzés, a firmware száma alapján nem találgat. A DOCSIS-szintekhez egyelőre meglévő Home Assistant-entitás szükséges.
+A találat tájékoztató jellegű. A CG3000 vagy CG3006 jelölést csak egyértelmű találat és megerősítés után menti. Ha nincs típusjelzés, a firmware száma alapján nem találgat. A típuskeresés önmagában nem indít mérést. CG3006 esetén a közvetlen kapcsolatot válaszd.
 
 ### Tesztelés
 
