@@ -1,0 +1,143 @@
+// Casa Network · only reads states and Recorder history from this HA session.
+const names = {
+ online:"Kapcsolat", latency:"Válaszidő",rx:"Letöltés",tx:"Feltöltés",clients:"Kliensek",wifi24:"2,4 GHz",wifi5:"5 GHz",wired:"Vezetékes",rcpu:"Router CPU",rram:"Router RAM",
+ cable:"DOCSIS",ds:"Letöltési jelszint",us:"Feltöltési jelszint",snr:"Jel-zaj viszony",errors:"Javíthatatlan hibák",modem_temp:"Modemhőmérséklet",modem_uptime:"Üzemidő",
+ cpu:"CPU",ram:"Memória",temp:"Hőmérséklet",volume:"1. kötet",space:"Kötethasználat",used:"Felhasznált hely",nasrx:"NAS letöltés",nastx:"NAS feltöltés",
+ hacpu:"CPU",hatemp:"Hőmérséklet",disk:"Szabad SSD",backup:"Utolsó mentés"
+};
+for(let i=1;i<=4;i++){names['drive'+i]='HDD '+i;names['temp'+i]='HDD '+i+' hőmérséklet'}
+const escapeText=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const valid=s=>s && !['unavailable','unknown',''].includes(s.state);
+const fmt=x=>Number(x).toLocaleString('hu-HU',{maximumFractionDigits:2});
+const when=t=>new Date(t).toLocaleString('hu-HU',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const duration=t=>t<60000?Math.round(t/1000)+' mp':Math.floor(t/60000)+' perc';
+function timeline(rows,start,end){
+ let last=start,status='unknown',up=0,down=0;
+ const spans=[];
+ function add(stop){
+   const ms=stop-last;
+   if(ms<=0)return;
+   if(status==='on')up+=ms;
+   if(status==='off')down+=ms;
+   spans.push({start:last,end:stop,status});last=stop;
+ }
+ for(const r of rows){
+   const t=Date.parse(r.last_changed||r.last_updated);
+   if(!Number.isFinite(t)||t>end||t<last&&t>start)continue;
+   const next=['on','off'].includes(r.state)?r.state:'unknown';
+   if(next!==status){add(Math.max(start,t));status=next}
+ }
+ add(end);
+ return {spans,up,down,unknown:end-start-up-down};
+}
+const css=`
+:host{display:block;color:#fffbf6;background:radial-gradient(ellipse at 98% 56%,#55301c75,transparent 55%),linear-gradient(145deg,#16181c,#0d0e11 68%);height:100%;overflow:auto;font:15px/1.45 system-ui;--gold:#ffda90;--muted:#d0ccca;color-scheme:dark}
+*{box-sizing:border-box}main{max-width:1510px;margin:auto;padding:clamp(12px,2.4vw,36px);padding-bottom:80px}
+header,nav,.line,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:20px}h1,h2,p{margin:0}h1{font-size:clamp(25px,3vw,34px);letter-spacing:-.7px}ha-icon{color:var(--gold);--mdc-icon-size:26px}
+small,p,.empty{color:var(--muted)}small{font-size:13px}.right{margin-left:auto}button{color:inherit;font:inherit;cursor:pointer;background:none;border:0}
+button:focus-visible{outline:3px solid #ffdc93;outline-offset:-4px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:22px}
+.glass,nav button{background:radial-gradient(ellipse at 23% -18%,#ffffff38,transparent 58%),linear-gradient(148deg,#303035eb,#141418e8 76%);border:1px solid #fff0d64d;border-radius:26px;box-shadow:inset 0 2px 3px #ffffff65,inset 0 -4px 10px #0005,inset 0 0 0 3px #ffffff08,0 5px 14px #0003}
+nav button{padding:11px 6px;font-weight:600;min-height:46px}
+nav [aria-pressed=true]{background:radial-gradient(ellipse at 25% -15%,#fff3cc66,transparent 58%),linear-gradient(145deg,#965f1d,#412506);border-color:#ffda8b}
+h2{font-size:19px;margin:22px 0 10px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.metric{padding:18px;text-align:left;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:112px}
+.metric:disabled{cursor:default}.metric:enabled:hover{border-color:var(--gold)}
+strong{font-size:clamp(19px,2vw,29px);font-weight:600;line-height:1.24}
+.good{color:#86e6c6}.bad{color:#ff998b}.none{color:#cbc5c0;font-size:16px}.gold{color:var(--gold)}
+.block{padding:20px;margin-top:16px}.track{display:flex;border-radius:8px;overflow:hidden;height:13px;margin:18px 0 12px}
+.track i{background:#747781}.track .on{background:#70d9ba}.track .off{background:#ff8878}
+.legend{gap:10px 24px;font-size:14px}.log{border-top:1px solid #ffffff25;margin-top:10px;padding-top:10px}
+svg{display:block;width:100%;height:130px;margin:12px 0;background:repeating-linear-gradient(transparent 0 31px,#ffffff17 31px 32px)}
+.chart{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+a{color:var(--gold)}.note{margin-top:20px;font-size:14px}
+@media(max-width:920px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.chart{grid-template-columns:1fr}}
+@media(max-width:580px){nav{grid-template-columns:1fr 1fr}.metric,.block{padding:14px;border-radius:20px}.grid,nav{gap:8px}.right{margin-left:0}header small{width:100%}}
+`;
+class CasaNetwork extends HTMLElement{
+ constructor(){super();this.attachShadow({mode:'open'});this.tab=0;this.history={};this.seq=0;
+ this.shadowRoot.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tab!==undefined){this.tab=Number(b.dataset.tab);this.draw();this.shadowRoot.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});this.refresh()}
+  else if(b.dataset.key && this.ids[b.dataset.key])this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:this.ids[b.dataset.key]},bubbles:true,composed:true}));
+ })}
+ set panel(p){this.cfg=p?.config||{};this.history={};this.draw();this.refresh()}
+ set hass(h){this.h=h;this.draw();if(!this.started)this.refresh()}
+ get ids(){return this.cfg?.sources||{}}
+ connectedCallback(){
+  for(const key of ['panel','hass'])if(Object.hasOwn(this,key)){const v=this[key];delete this[key];this[key]=v}
+  this.draw();this.refresh();clearInterval(this.timer);this.timer=setInterval(()=>this.refresh(),60000)
+ }
+ disconnectedCallback(){clearInterval(this.timer);this.seq++;this.started=false}
+ async refresh(){
+  if(!this.isConnected||!this.h||!this.cfg)return;
+  this.started=true;const token=++this.seq;
+  const keys=[['online','rx','tx'],['online','latency','rx','tx'],['ds','snr'],['nasrx','nastx']][this.tab];
+  const ids=[...new Set(keys.map(k=>this.ids[k]).filter(id=>id&&this.h.states[id]))];
+  if(!ids.length){this.history={};this.draw();return}
+  const end=Date.now(),start=end-86400000;
+  try{
+   const data=await this.h.callApi('GET','history/period/'+new Date(start).toISOString()+'?filter_entity_id='+encodeURIComponent(ids.join(','))+'&end_time='+new Date(end).toISOString()+'&no_attributes');
+   if(token!==this.seq)return;
+   this.history=Object.fromEntries(data.filter(a=>a?.[0]?.entity_id).map(a=>[a[0].entity_id,a]));
+   this.range={start,end};this.failed=false
+  }catch{if(token!==this.seq)return;this.history={};this.failed=true}
+  this.draw()
+ }
+ metric(k){
+  const id=this.ids[k],s=this.h.states[id],x=s?.state,u=s?.attributes?.unit_of_measurement||'';
+  let v=!id?'Nincs beállítva':'Nincs adat',color='none';
+  if(valid(s)){
+    color=['rx','ds','space','clients'].includes(k)?'gold':'';
+    if(id.startsWith('binary_sensor.')){v=x==='on'?'Elérhető':'Kiesés';color=x==='on'?'good':'bad'}
+    else if(k==='backup'&&Number.isFinite(Date.parse(x)))v=when(x);
+    else v=(x==='normal'?'Rendben':Number.isFinite(+x)?fmt(x):x)+(u?' '+u:'');
+  }
+  return `<button data-key="${k}" class="glass metric" ${s?'':'disabled'}><small>${names[k]}</small><strong class="${color}">${escapeText(v)}</strong></button>`
+ }
+ uptime(){
+  const rows=this.history[this.ids.online];if(!rows?.length)return '';
+  const {start,end}=this.range,{up,down,unknown,spans}=timeline(rows,start,end);
+  const logs=spans.filter(s=>s.status==='off').reverse();
+  return `<section class="glass block"><div class="line"><b>Kapcsolat · 24 óra</b><strong class="right">${up+down?fmt(100*up/(up+down))+'%':'–'}</strong></div>
+  <div class="track">${spans.map(s=>`<i class="${s.status}" style="width:${100*(s.end-s.start)/(end-start)}%" title="${when(s.start)} · ${duration(s.end-s.start)}"></i>`).join('')}</div>
+  <div class="legend"><span class="good">Elérhető · ${duration(up)}</span><span class="bad">Kiesés · ${duration(down)}</span><span>Nincs adat · ${duration(unknown)}</span></div>
+  <small>A kiválasztott érzékelő ismert állapotideje alapján. A naplózási szünetek külön jelzés nélkül nem ismerhetők fel.</small>
+  ${logs.slice(0,5).map(s=>`<div class="line log"><span>${when(s.start)} – ${s.end===end?'az utolsó mintáig':when(s.end)}</span><b class="right">${duration(s.end-s.start)}</b></div>`).join('')}</section>`
+ }
+ plot(k,color){
+  const id=this.ids[k],rows=this.history[id];if(!rows?.length)return '';
+  const {start,end}=this.range;
+  const points=rows.map(r=>[Date.parse(r.last_changed||r.last_updated),valid(r)?Number(r.state):NaN]).filter(p=>Number.isFinite(p[0]));
+  const nums=points.map(p=>p[1]).filter(Number.isFinite);if(!nums.length)return '';
+  const lo=nums.reduce((a,b)=>Math.min(a,b)),hi=nums.reduce((a,b)=>Math.max(a,b));
+  let path='',pen=false,prev;
+  for(const [t,n] of points){
+   const x=Math.max(0,Math.min(600,600*(t-start)/(end-start))).toFixed(2);
+   if(pen)path+=' H'+x;
+   if(!Number.isFinite(n)){pen=false;continue}
+   prev=hi===lo?65:120-110*(n-lo)/(hi-lo);path+=(pen?' V':' M'+x+' ')+prev.toFixed(2);pen=true
+  }
+  if(pen)path+=' H600';
+  return `<section class="glass block"><b>${names[k]} · 24 óra</b><svg viewBox="0 0 600 130" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="line"><small>Min. ${fmt(lo)}</small><small class="right">Max. ${fmt(hi)} ${escapeText(this.h.states[id]?.attributes.unit_of_measurement||'')}</small></div></section>`
+ }
+ draw(){
+  if(!this.h||!this.cfg||!this.isConnected)return;
+  const sig=JSON.stringify([this.tab,this.ids,this.range,this.failed,Object.values(this.ids).map(id=>this.h.states[id]?.last_updated)]);
+  if(sig===this.sig)return;this.sig=sig;
+  const group=(n,keys)=>`<h2>${n}</h2><div class="grid">${keys.map(k=>this.metric(k)).join('')}</div>`;
+  const graphs=(a,b)=>'<div class="chart">'+this.plot(a,'#ffcb74')+this.plot(b,'#75dbff')+'</div>';
+  const sys=()=>group('Synology DS918+',['cpu','ram','temp','space'])+group('Home Assistant',['hacpu','hatemp','disk','backup']);
+  const pages=[
+   ()=>group('Internet és router',['online','rx','tx','clients'])+this.uptime()+graphs('rx','tx')+group('KAON · DOCSIS 3.1',['ds','us','snr','errors'])+sys(),
+   ()=>group('Synology RT6600ax',['online','latency','rcpu','rram','clients','wifi24','wifi5','wired'])+this.uptime()+group('Adatforgalom',['rx','tx'])+graphs('rx','tx')+this.plot('latency','#89e8cd'),
+   ()=>group('KAON · DOCSIS 3.1',['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
+   ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i]))];
+  const focus=this.shadowRoot.activeElement?.dataset;
+  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.1.0 · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${pages[this.tab]()}
+  <p class="note">${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. <a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a></p></main>`;
+  if(focus)this.shadowRoot.querySelector(focus.key?'[data-key="'+focus.key+'"]':'[aria-pressed=true]')?.focus({preventScroll:true})
+ }
+}
+if(!customElements.get('casa-network-panel'))customElements.define('casa-network-panel',CasaNetwork);

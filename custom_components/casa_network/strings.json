@@ -1,0 +1,91 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Casa Network",
+        "description": "Local read-only overview in Hungarian. Recognised NAS and system sensors are linked automatically. Use Configure to select additional sources."
+      }
+    },
+    "abort": {
+      "already_configured": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "menu_options": {
+          "router": "Router and internet",
+          "modem": "KAON modem",
+          "system": "NAS and Home Assistant"
+        }
+      },
+      "router": {
+        "title": "Router and internet",
+        "description": "Select existing entities only. Clear a field to remove its binding.",
+        "data": {
+          "online": "Internet connectivity · on = reachable",
+          "latency": "Latency",
+          "rx": "Router download",
+          "tx": "Router upload",
+          "clients": "All clients",
+          "wifi24": "2.4 GHz clients",
+          "wifi5": "5 GHz clients",
+          "wired": "Wired clients",
+          "rcpu": "Router CPU",
+          "rram": "Router RAM"
+        }
+      },
+      "modem": {
+        "title": "KAON modem",
+        "description": "Select existing entities only. Clear a field to remove its binding.",
+        "data": {
+          "cable": "DOCSIS status",
+          "ds": "Downstream level",
+          "us": "Upstream level",
+          "snr": "SNR",
+          "errors": "Uncorrectable errors",
+          "modem_temp": "Modem temperature",
+          "modem_uptime": "Modem uptime"
+        }
+      },
+      "system": {
+        "title": "NAS and Home Assistant",
+        "description": "Select existing entities only. Clear a field to remove its binding.",
+        "data": {
+          "cpu": "NAS CPU",
+          "ram": "NAS RAM",
+          "temp": "NAS temperature",
+          "volume": "Volume status",
+          "space": "Volume usage",
+          "used": "Space used",
+          "nasrx": "NAS download",
+          "nastx": "NAS upload",
+          "hacpu": "HA CPU",
+          "hatemp": "HA temperature",
+          "disk": "HA free space",
+          "backup": "Last successful backup",
+          "drive1": "HDD 1 status",
+          "drive2": "HDD 2 status",
+          "drive3": "HDD 3 status",
+          "drive4": "HDD 4 status",
+          "temp1": "HDD 1 temperature",
+          "temp2": "HDD 2 temperature",
+          "temp3": "HDD 3 temperature",
+          "temp4": "HDD 4 temperature"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "missing": {
+        "name": "Missing sources"
+      }
+    },
+    "binary_sensor": {
+      "wan": {
+        "name": "Internet connection"
+      }
+    }
+  }
+}

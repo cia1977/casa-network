@@ -1,0 +1,32 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
+const code=fs.readFileSync(__dirname+'/../custom_components/casa_network/panel.js','utf8');
+class Element {
+ attachShadow(){this.shadowRoot={addEventListener(){},querySelector(){return null}}}
+}
+const ctx={HTMLElement:Element,customElements:{get(){},define(k,c){ctx.Panel=c}}};
+vm.runInNewContext(code,ctx);
+const time=(n,state)=>({last_changed:new Date(n).toISOString(),state});
+let x=ctx.timeline([time(100,'on'),time(300,'unavailable'),time(400,'off'),time(900,'on')],0,1000);
+assert.deepEqual([x.up,x.down,x.unknown],[300,500,200]);
+assert.equal(ctx.timeline([],0,500).unknown,500);
+assert.equal(ctx.timeline([time(10,'off')],100,200).down,100);
+(async()=>{
+ const p=new ctx.Panel();p.isConnected=true;
+ p.panel={config:{sources:{online:'binary_sensor.link',rx:'sensor.rx'}}};
+ const states={'binary_sensor.link':{state:'on'},'sensor.rx':{state:'0',attributes:{unit_of_measurement:'<test>'}}};
+ let requests=0;
+ p.hass={states,callApi:async(method,url)=>{
+  requests++;assert.equal(method,'GET');assert.match(url,/^history\/period\//);
+  return Object.entries(states).map(([entity_id,v])=>[{entity_id,...time(Date.now()-10000,v.state)}])
+ }};
+ await p.refresh();
+ assert.match(p.shadowRoot.innerHTML,/&lt;test&gt;/);
+ assert.match(p.shadowRoot.innerHTML,/100%/);
+ assert.match(p.shadowRoot.innerHTML,/svg/);
+ for(const [i,t] of ['Internet és router','Synology RT6600ax','KAON','Merevlemezek'].entries()){
+  p.tab=i;p.draw();assert.ok(p.shadowRoot.innerHTML.includes(t))
+ }
+ p.panel={config:{sources:{}}};const before=requests;await p.refresh();assert.equal(requests,before);
+ assert.ok(p.shadowRoot.innerHTML.includes('Nincs beállítva'));
+ console.log('OK: four views, history, missing data, output escaping');
+})().catch(err=>{console.error(err);process.exitCode=1})

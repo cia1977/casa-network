@@ -1,0 +1,91 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Casa Network",
+        "description": "Helyi, csak olvasható hálózati áttekintés. A felismert NAS és rendszerérzékelők automatikusan megjelennek. A többit a Beállítás gombbal választhatod ki."
+      }
+    },
+    "abort": {
+      "already_configured": "Már be van állítva."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "menu_options": {
+          "router": "Router és internet",
+          "modem": "KAON kábelmodem",
+          "system": "NAS és Home Assistant"
+        }
+      },
+      "router": {
+        "title": "Router és internet",
+        "description": "Csak a rendelkezésre álló méréseket válaszd ki. Az üres mező kikapcsolja az adott adatforrást.",
+        "data": {
+          "online": "Internetkapcsolat · bekapcsolva = elérhető",
+          "latency": "Válaszidő",
+          "rx": "Router letöltés",
+          "tx": "Router feltöltés",
+          "clients": "Összes kliens",
+          "wifi24": "2,4 GHz-es kliensek",
+          "wifi5": "5 GHz-es kliensek",
+          "wired": "Vezetékes kliensek",
+          "rcpu": "Router CPU",
+          "rram": "Router memória"
+        }
+      },
+      "modem": {
+        "title": "KAON kábelmodem",
+        "description": "Csak a rendelkezésre álló méréseket válaszd ki. Az üres mező kikapcsolja az adott adatforrást.",
+        "data": {
+          "cable": "DOCSIS állapot",
+          "ds": "Letöltési jelszint (DS)",
+          "us": "Feltöltési jelszint (US)",
+          "snr": "Jel-zaj viszony (SNR)",
+          "errors": "Javíthatatlan kódszóhibák",
+          "modem_temp": "Modemhőmérséklet",
+          "modem_uptime": "Modem üzemideje"
+        }
+      },
+      "system": {
+        "title": "NAS és Home Assistant",
+        "description": "Csak a rendelkezésre álló méréseket válaszd ki. Az üres mező kikapcsolja az adott adatforrást.",
+        "data": {
+          "cpu": "NAS CPU",
+          "ram": "NAS memória",
+          "temp": "NAS hőmérséklet",
+          "volume": "Kötet állapota",
+          "space": "Kötet használata",
+          "used": "Felhasznált hely",
+          "nasrx": "NAS letöltés",
+          "nastx": "NAS feltöltés",
+          "hacpu": "HA CPU",
+          "hatemp": "HA hőmérséklet",
+          "disk": "HA szabad SSD",
+          "backup": "Utolsó sikeres mentés",
+          "drive1": "HDD 1 állapot",
+          "drive2": "HDD 2 állapot",
+          "drive3": "HDD 3 állapot",
+          "drive4": "HDD 4 állapot",
+          "temp1": "HDD 1 hőmérséklet",
+          "temp2": "HDD 2 hőmérséklet",
+          "temp3": "HDD 3 hőmérséklet",
+          "temp4": "HDD 4 hőmérséklet"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "missing": {
+        "name": "Hiányzó mérések"
+      }
+    },
+    "binary_sensor": {
+      "wan": {
+        "name": "Internetkapcsolat"
+      }
+    }
+  }
+}

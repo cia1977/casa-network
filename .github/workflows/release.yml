@@ -1,0 +1,34 @@
+name: Casa Network
+on:
+  push:
+    branches: [main]
+    paths: ['notes/v0.1.0.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 tests/check.py
+          node --check custom_components/casa_network/panel.js
+          node tests/panel.cjs
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.repository == 'cia1977/casa-network'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip -r Casa-Network-0.1.0.zip custom_components -x '*__pycache__*'
+          gh release view v0.1.0 >/dev/null 2>&1 || gh release create v0.1.0 Casa-Network-0.1.0.zip --target "$GITHUB_SHA" --title "Casa Network v0.1.0" --notes-file notes/v0.1.0.md
