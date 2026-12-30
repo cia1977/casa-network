@@ -1,10 +1,13 @@
+from .native import BOOL, LABELS, UNITS, Direct
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from .entity import SourceMixin
 from .metrics import connectivity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    if source := entry.runtime_data.get("online"):
+    if entry.runtime_data["poller"]:
+        async_add_entities([Reading(entry, k) for k in LABELS if k in BOOL])
+    if source := entry.runtime_data["sources"].get("online"):
         async_add_entities([Wan(entry, "wan", [source])])
 
 
@@ -14,3 +17,8 @@ class Wan(SourceMixin, BinarySensorEntity):
     @property
     def is_on(self):
         return connectivity(self.status(self.ids[0]))
+
+class Reading(Direct, BinarySensorEntity):
+    @property
+    def is_on(self):
+        return (self.coordinator.data or {}).get(self.key)

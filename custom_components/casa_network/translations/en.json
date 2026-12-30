@@ -4,10 +4,61 @@
       "user": {
         "title": "Casa Network",
         "description": "Local read-only overview in Hungarian. Recognised NAS and system sensors are linked automatically. Use Configure to select additional sources."
+      },
+      "reconfigure": {
+        "title": "Casa Network · SRM",
+        "menu_options": {
+          "direct": "Direct Synology connection",
+          "disconnect": "Use existing Home Assistant sensors",
+          "kaon": "Identify KAON model"
+        }
+      },
+      "disconnect": {
+        "title": "Remove direct connection",
+        "description": "Remove the stored SRM credentials from this integration and restore previous entity choices."
+      },
+      "direct": {
+        "title": "Casa Network · SRM",
+        "description": "Enter the LAN IPv4 address and the DNS name on the certificate. The connection is tested before saving. Home Assistant stores the password locally.",
+        "data": {
+          "host": "LAN IPv4",
+          "port": "HTTPS port",
+          "certificate": "Certificate DNS name",
+          "username": "SRM username",
+          "password": "Password",
+          "interval": "Interval in seconds (30–900)"
+        }
+      },
+      "kaon": {
+        "title": "KAON · DOCSIS",
+        "description": "Read the local welcome page once, without signing in. Tries HTTPS then HTTP. With an independently verified modem certificate fingerprint only HTTPS is used.",
+        "data": {
+          "host": "Local modem IPv4",
+          "fingerprint": "Modem certificate SHA-256 (optional)"
+        }
+      },
+      "confirm_model": {
+        "title": "{model}",
+        "description": "Model hint from {host}: {model}. Save only if correct. DOCSIS data still needs a source."
       }
     },
     "abort": {
-      "already_configured": "Already configured."
+      "already_configured": "Already configured.",
+      "reconfigure_successful": "Connection settings saved."
+    },
+    "error": {
+      "address": "Check the private IPv4 address, port and DNS name.",
+      "cannot_connect": "Cannot reach SRM over HTTPS.",
+      "response": "Unexpected SRM response.",
+      "certificate": "Certificate validation failed.",
+      "otp": "Second factor required. Keep it enabled and use existing sources.",
+      "invalid_auth": "Login rejected.",
+      "no_data": "No readable metrics.",
+      "session": "Session rejected.",
+      "fingerprint": "Invalid SHA-256 fingerprint.",
+      "modem_tls": "Cannot verify modem certificate.",
+      "no_model": "No unambiguous CG3000 or CG3006 model found.",
+      "modem_offline": "Modem unreachable."
     }
   },
   "options": {

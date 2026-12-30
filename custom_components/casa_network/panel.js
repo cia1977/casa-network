@@ -1,6 +1,6 @@
 // Casa Network · only reads states and Recorder history from this HA session.
 const names = {
- nat:"NAT mögött",wanport:"WAN port",lan1:"LAN 1",lan2:"LAN 2",lan3:"LAN 3",lan4:"LAN 4",
+ external:"Külső SRM-hozzáférés",nat:"NAT mögött",wanport:"WAN port",lan1:"LAN 1",lan2:"LAN 2",lan3:"LAN 3",lan4:"LAN 4",
  online:"WAN-kapcsolat", latency:"Válaszidő",rx:"Letöltés",tx:"Feltöltés",clients:"Kliensek",wifi24:"2,4 GHz",wifi5:"5 GHz",wired:"Vezetékes",rcpu:"Router CPU",rram:"Router RAM",
  cable:"DOCSIS",ds:"Letöltési jelszint",us:"Feltöltési jelszint",snr:"Jel-zaj viszony",errors:"Javíthatatlan hibák",modem_temp:"Modemhőmérséklet",modem_uptime:"Üzemidő",
  cpu:"CPU",ram:"Memória",temp:"Hőmérséklet",volume:"1. kötet",space:"Kötethasználat",used:"Felhasznált hely",nasrx:"NAS letöltés",nastx:"NAS feltöltés",
@@ -91,8 +91,9 @@ class CasaNetwork extends HTMLElement{
   let v=!id?'Nincs beállítva':'Nincs adat',color='none';
   if(valid(s)){
     color=['rx','ds','space','clients'].includes(k)?'gold':'';
-    if(k==='nat')v=x==='on'?'Igen':'Nem';
-    else if(['wanport','lan1','lan2','lan3','lan4'].includes(k)){v=x==='on'?'Csatlakoztatva':'Nincs kapcsolat';color=x==='on'?'good':'none'}
+    if(k==='external'){v=x==='on'?'Engedélyezve':'Letiltva';color=x==='on'?'bad':'good'}
+    else if(k==='nat')v=x==='on'?'Igen':'Nem';
+    else if(['wanport','lan1','lan2','lan3','lan4'].includes(k)){const speed=s.attributes?.link_speed_mbps;v=x==='on'?(speed>0?fmt(speed)+' Mbit/s':'Csatlakoztatva'):'Nincs kapcsolat';color=x==='on'?'good':'none'}
     else if(id.startsWith('binary_sensor.')){v=x==='on'?'Elérhető':'Kiesés';color=x==='on'?'good':'bad'}
     else if(k==='backup'&&Number.isFinite(Date.parse(x)))v=when(x);
     else v=(x==='normal'?'Rendben':Number.isFinite(+x)?fmt(x):x)+(u?' '+u:'');
@@ -103,10 +104,10 @@ class CasaNetwork extends HTMLElement{
   const rows=this.history[this.ids.online];if(!rows?.length)return '';
   const {start,end}=this.range,{up,down,unknown,spans}=timeline(rows,start,end);
   const logs=spans.filter(s=>s.status==='off').reverse();
-  return `<section class="glass block"><div class="line"><b>Kapcsolat · 24 óra</b><strong class="right">${up+down?fmt(100*up/(up+down))+'%':'–'}</strong></div>
+  return `<section class="glass block"><div class="line"><b>WAN · 24 óra · lefedettség ${fmt(100*(up+down)/(end-start))}%</b><strong class="right">${up+down?fmt(100*up/(up+down))+'%':'–'}</strong></div>
   <div class="track">${spans.map(s=>`<i class="${s.status}" style="width:${100*(s.end-s.start)/(end-start)}%" title="${when(s.start)} · ${duration(s.end-s.start)}"></i>`).join('')}</div>
   <div class="legend"><span class="good">Elérhető · ${duration(up)}</span><span class="bad">Kiesés · ${duration(down)}</span><span>Nincs adat · ${duration(unknown)}</span></div>
-  <small>A kiválasztott érzékelő ismert állapotideje alapján. A naplózási szünetek külön jelzés nélkül nem ismerhetők fel.</small>
+  <small>Az elérhetőség csak az ismert időszakra vonatkozik. A naplózási szünetek külön jelzés nélkül nem ismerhetők fel.</small>
   ${logs.slice(0,5).map(s=>`<div class="line log"><span>${when(s.start)} – ${s.end===end?'az utolsó mintáig':when(s.end)}</span><b class="right">${duration(s.end-s.start)}</b></div>`).join('')}</section>`
  }
  plot(k,color){
@@ -132,13 +133,14 @@ class CasaNetwork extends HTMLElement{
   const group=(n,keys)=>`<h2>${n}</h2><div class="grid">${keys.map(k=>this.metric(k)).join('')}</div>`;
   const graphs=(a,b)=>'<div class="chart">'+this.plot(a,'#ffcb74')+this.plot(b,'#75dbff')+'</div>';
   const sys=()=>group('Synology DS918+',['cpu','ram','temp','space'])+group('Home Assistant',['hacpu','hatemp','disk','backup']);
+  const modem=this.cfg.model?escapeText(this.cfg.model)+' · DOCSIS 3.1':'KAON · DOCSIS 3.1';
   const pages=[
-   ()=>group('Internet és router',['online','rx','tx','clients'])+this.uptime()+graphs('rx','tx')+group('KAON · DOCSIS 3.1',['ds','us','snr','errors'])+sys(),
-   ()=>group('Synology RT6600ax',['online','nat','rcpu','rram','clients','wifi24','wifi5','wired'])+this.uptime()+group('Ethernet-portok',['wanport','lan1','lan2','lan3','lan4',...(this.ids.latency?['latency']:[])])+group('Router forgalma',['rx','tx'])+graphs('rx','tx')+this.plot('latency','#89e8cd'),
-   ()=>group('KAON · DOCSIS 3.1',['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
+   ()=>group('Internet és router',['online','rx','tx','clients'])+this.uptime()+graphs('rx','tx')+group(modem,['ds','us','snr','errors'])+sys(),
+   ()=>group(this.cfg.direct?'Synology · közvetlen SRM':'Synology RT6600ax',['online','nat','rcpu','rram','clients','wifi24','wifi5','wired'])+this.uptime()+group('Ethernet-portok',['wanport','lan1','lan2','lan3','lan4',...(this.cfg.direct?['external']:[]),...(this.ids.latency?['latency']:[])])+group('Router forgalma',['rx','tx'])+graphs('rx','tx')+this.plot('latency','#89e8cd'),
+   ()=>'<p class="note">'+(this.cfg.model?'Mentett modell. A jelszintekhez külön adatforrás szükséges.':'Típuskeresés a Casa Network integráció Újrakonfigurálás menüjében.')+'</p>'+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i]))];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.2.0 · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.3.0 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note">${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. <a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a></p></main>`;
   if(focus)this.shadowRoot.querySelector(focus.key?'[data-key="'+focus.key+'"]':'[aria-pressed=true]')?.focus({preventScroll:true})
  }

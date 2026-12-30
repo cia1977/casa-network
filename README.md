@@ -1,6 +1,6 @@
 # Casa Network
 
-Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét, aranyszínű üvegkártyákon a már létező Home Assistant-entitások értékei jelennek meg. A panel a rendszergazdák oldalsávjában érhető el.
+Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét üvegkártyákon közvetlen Synology SRM-mérések és már létező Home Assistant-entitások is megjelenhetnek. A panel a rendszergazdák oldalsávjában érhető el.
 
 ## Telepítés
 
@@ -18,7 +18,7 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 - **Rendszer** – Synology DSM, négy lemez, kötet, Home Assistant System Monitor és biztonsági mentés. Első indításkor néhány gyakori magyar entitásnév alapján előre kitölti a létező forrásokat. Ellenőrizd a hozzárendeléseket.
 - **Áttekintés** – a fő értékek és a kiválasztott források állapota. Az előzményekhez a Home Assistantnak naplóznia kell az adott entitást.
 
-Minden mező opcionális. Az ismeretlen WAN-állapotot a rendszer külön kezeli a kapcsolatszakadástól. A hiányzó értékek száma csak a hozzárendelt forrásokra vonatkozik. A panel nem kér eszközjelszót, nem kapcsolódik közvetlenül a hálózati eszközökhöz, és nem gyűjt böngészési vagy tévénézési előzményeket. Az adatforrások telepítése és beállítása külön feladat.
+Minden mező opcionális. Az ismeretlen WAN-állapotot a rendszer külön kezeli a kapcsolatszakadástól. A hiányzó értékek száma csak a hozzárendelt forrásokra vonatkozik. A panel nem gyűjt böngészési vagy tévénézési előzményeket. A meglévő entitásokat használó üzemmódhoz nincs szükség újabb jelszóra.
 
 ## Ellenőrzés
 
@@ -29,3 +29,26 @@ Futtasd a tároló gyökeréből a `python3 tests/check.py` és a `node tests/pa
 A [Synology SRM Router](https://github.com/eizedev/ha-synology-srm-router) beállítása után indítsd újra a Home Assistantot vagy töltsd újra a Casa Network integrációt. A panel induláskor a Home Assistant entitásjegyzékéből választ. Az automatikus értékek a panelen láthatók, a beállítások üres mezői kézi felülbírálásra szolgálnak. A Router és internet menüben az automatikus párosítás kikapcsolható.
 
 A WAN-kártya az SRM IPv4-kapcsolatának állapotát mutatja. A fizikai portok állapota ettől független. A forgalmi értékek az SRM által közölt összesített sebességek. A NAT-jelzésből önmagában nem derül ki, elérhető-e a kezelőfelület az internetről. A válaszidő és a modem méréseihez külön adatforrás kell.
+
+## Közvetlen kapcsolat · 0.3.0
+
+A **Beállítások → Eszközök és szolgáltatások → Casa Network** bejegyzés hárompontos menüjében válaszd az **Újrakonfigurálás** lehetőséget. A korábbi Beállítás menüben továbbra is az entitások választhatók. Mentés után frissítsd az oldalsáv paneljét.
+
+### Synology SRM
+
+A **Közvetlen Synology-kapcsolat** külön HACS-adatforrás nélkül működik. Add meg a router privát IPv4-címét, HTTPS-portját, a tanúsítvány pontos DNS-nevét, az SRM felhasználónevét és jelszavát. A DNS-névhez csak nevet használj, séma és port nélkül. A lekérdezés helyi IP-re megy, a tanúsítványt a DNS-névvel ellenőrzi. Az alapértelmezett időköz 60 másodperc. Mentéskor az integráció próbát végez.
+
+- Az SRM 1.3 helyi API-ján olvassa a WAN IPv4 állapotát, NAT-jelzést, a CPU- és memóriaterhelést, az összesített sebességet, kliensszámokat, az Ethernet-portokat és a külső SRM-adminisztráció beállítását. A ténylegesen elérhető adatok a firmware-től és jogosultságoktól függenek. A porton a névleges kapcsolati sebesség látható. A WAN-idősáv a mért idő lefedettségét külön jelzi.
+- Az SRM-fióknak a szükséges lekérdezésekhez kell hozzáférnie. Kétlépcsős hitelesítés esetén tartsd meg a védelmet és a korábbi adatforrást. Az SRM-jelszó a Home Assistant helyi konfigurációjába kerül. Védd a mentéseket. A kliens nem küld jelszót a panelnek, és eszközbeállítást nem módosít.
+- A klienslistából csak darabszámokat tart meg. A külön integráció egyedi eszközkövetői és az azokra épülő automatizálások nem helyettesíthetők ezekkel. Ne töröld a korábbi integrációt, amíg a méréseket és függőségeket nem ellenőrizted.
+- A közvetlen mód a routermezőket saját érzékelőire váltja, az előzmények ettől az időponttól épülnek fel. A NAS és a Home Assistant korábbi forrásai megmaradnak. A **Vissza a Home Assistant érzékelőihez** menüpont eltávolítja a közvetlen kapcsolat adatait az aktuális konfigurációból.
+
+### KAON
+
+A **KAON típusfelismerés** menüben add meg a helyi modem IPv4-címét. A keresés csak ezen a címen, egy alkalommal olvassa a gyökéroldalt. Nincs hálózatpásztázás, átirányítás, bejelentkezés vagy beállításmódosítás. Alapból HTTPS, majd szükség esetén jelszómentes HTTP. Saját tanúsítványnál megadható a modem külön ellenőrzött SHA-256 ujjlenyomata, ilyenkor kizárólag HTTPS-t használ.
+
+A találat tájékoztató jellegű. A CG3000 vagy CG3006 jelölést csak egyértelmű találat és megerősítés után menti. Ha nincs típusjelzés, a firmware száma alapján nem találgat. A DOCSIS-szintekhez egyelőre meglévő Home Assistant-entitás szükséges.
+
+### Tesztelés
+
+A Python- és panelteszteken kívül a `python3 tests/direct.py` parancs egy helyi, ideiglenes HTTPS-kiszolgálóval teszteli a klienst. Az aiohttp és az OpenSSL szükséges hozzá. A kommunikáció megtervezéséhez az [aiosynologysrm nyilvános API-leírásait és mintáit](https://github.com/eizedev/aiosynologysrm) és a [Telekom eszközök dokumentációját](https://github.com/poli27/Magyar-Telekom-hgw-ont) használtuk. A két projekt kódját a Casa Network nem telepíti.

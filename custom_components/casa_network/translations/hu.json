@@ -4,10 +4,61 @@
       "user": {
         "title": "Casa Network",
         "description": "Helyi, csak olvasható hálózati áttekintés. A felismert NAS és rendszerérzékelők automatikusan megjelennek. A többit a Beállítás gombbal választhatod ki."
+      },
+      "reconfigure": {
+        "title": "Casa Network · SRM",
+        "menu_options": {
+          "direct": "Közvetlen Synology-kapcsolat",
+          "disconnect": "Vissza a Home Assistant érzékelőihez",
+          "kaon": "KAON típusfelismerés"
+        }
+      },
+      "disconnect": {
+        "title": "Közvetlen kapcsolat törlése",
+        "description": "A mentett SRM-belépési adatok törlődnek ebből az integrációból. A korábbi érzékelőválasztások megmaradnak."
+      },
+      "direct": {
+        "title": "Casa Network · SRM",
+        "description": "A helyi IPv4-címet és a tanúsítvány pontos DNS-nevét add meg. A kapcsolat mentés előtt ellenőrzésre kerül. A jelszót a Home Assistant helyi konfigurációja tárolja.",
+        "data": {
+          "host": "Router helyi IPv4-címe",
+          "port": "HTTPS-port",
+          "certificate": "Tanúsítvány DNS-neve",
+          "username": "SRM-felhasználó",
+          "password": "Jelszó",
+          "interval": "Frissítés másodpercben (30–900)"
+        }
+      },
+      "kaon": {
+        "title": "KAON · DOCSIS",
+        "description": "A helyi belépőoldal egyszeri lekérése, jelszó nélkül. HTTPS, majd szükség esetén HTTP. Opcionálisan megadhatod a modem ellenőrzött SHA-256 tanúsítvány-ujjlenyomatát, ekkor csak HTTPS használható.",
+        "data": {
+          "host": "Modem helyi IPv4-címe",
+          "fingerprint": "Modem tanúsítványa · SHA-256 (opcionális)"
+        }
+      },
+      "confirm_model": {
+        "title": "{model}",
+        "description": "A(z) {host} belépőoldalán talált típusjelzés: {model}. Csak akkor mentsd, ha helyes. Ez a típusnevet állítja be, a DOCSIS-méréseket külön kell bekötni."
       }
     },
     "abort": {
-      "already_configured": "Már be van állítva."
+      "already_configured": "Már be van állítva.",
+      "reconfigure_successful": "A kapcsolat beállításait mentettük."
+    },
+    "error": {
+      "address": "Ellenőrizd a helyi IPv4-címet, portot és DNS-nevet.",
+      "cannot_connect": "Az SRM nem érhető el HTTPS-en.",
+      "response": "Az SRM válasza nem értelmezhető.",
+      "certificate": "A tanúsítvány ellenőrzése sikertelen. Ellenőrizd a DNS-nevet és az érvényességet.",
+      "otp": "Ez a fiók második faktort igényel. Hagyd bekapcsolva és használd a korábbi adatforrást.",
+      "invalid_auth": "Az SRM elutasította a belépést. Ellenőrizd a fiókot.",
+      "no_data": "Nincs olvasható mérés. Ellenőrizd a jogosultságokat.",
+      "session": "Az SRM elutasította a munkamenetet.",
+      "fingerprint": "Az SHA-256 ujjlenyomat 64 hexadecimális számjegyből áll.",
+      "modem_tls": "A HTTPS-tanúsítvány nem ellenőrizhető. A modem ellenőrzött ujjlenyomatával próbálhatod újra.",
+      "no_model": "Az oldal elérhető, de nincs egyértelmű CG3000 vagy CG3006 típusjelzés.",
+      "modem_offline": "A modem nem érhető el ezen a címen."
     }
   },
   "options": {

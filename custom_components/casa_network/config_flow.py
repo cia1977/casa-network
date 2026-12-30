@@ -4,6 +4,9 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from .kaon import detect
+from .srm import Router, Failure
 from .discovery import BINARY
 from .const import DEFAULTS, DOMAIN, GROUPS
 
@@ -18,6 +21,71 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
         found = {k: v for k, v in DEFAULTS.items() if self.hass.states.get(v) is not None}
         return self.async_create_entry(title="Casa Network", data={}, options=found)
+
+    async def async_step_reconfigure(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        if user_input is None:
+            return self.async_show_menu(step_id="reconfigure", menu_options=["direct", "kaon", "disconnect"])
+        return await self.async_step_direct(user_input)
+
+    async def async_step_kaon(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        errors = {}
+        if user_input is not None:
+            try:
+                model = await detect(user_input["host"], user_input.get("fingerprint", ""))
+            except Failure as err:
+                errors["base"] = str(err)
+            else:
+                self._candidate = {"host": user_input["host"], "model": model}
+                return await self.async_step_confirm_model()
+        host = (user_input or entry.data.get("kaon", {})).get("host", "")
+        return self.async_show_form(step_id="kaon", errors=errors, data_schema=vol.Schema({
+            vol.Required("host", default=host): str,
+            vol.Optional("fingerprint"): str,
+        }))
+
+    async def async_step_confirm_model(self, user_input=None):
+        if user_input is not None:
+            return self.async_update_reload_and_abort(self._get_reconfigure_entry(),
+                                                     data_updates={"kaon": self._candidate})
+        return self.async_show_form(step_id="confirm_model", data_schema=vol.Schema({}),
+                                    description_placeholders=self._candidate)
+
+    async def async_step_disconnect(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            data = dict(entry.data)
+            data.pop("srm", None)
+            return self.async_update_reload_and_abort(entry, data=data)
+        return self.async_show_form(step_id="disconnect", data_schema=vol.Schema({}))
+
+    async def async_step_direct(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        defaults = dict(entry.data.get("srm", {}))
+        errors = {}
+        if user_input is not None:
+            defaults.update(user_input)
+            client = None
+            try:
+                client = Router(user_input)
+                await client.sample()
+            except Failure as err:
+                errors["base"] = str(err)
+            else:
+                return self.async_update_reload_and_abort(entry, data_updates={"srm": dict(user_input)})
+            finally:
+                if client:
+                    await client.close()
+        schema = vol.Schema({
+            vol.Required("host", default=defaults.get("host", "")): str,
+            vol.Required("port", default=defaults.get("port", 8001)): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            vol.Required("certificate", default=defaults.get("certificate", "")): str,
+            vol.Required("username", default=defaults.get("username", "")): vol.All(str, vol.Length(min=1)),
+            vol.Required("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required("interval", default=defaults.get("interval", 60)): vol.All(vol.Coerce(int), vol.Range(min=30, max=900)),
+        })
+        return self.async_show_form(step_id="direct", data_schema=schema, errors=errors)
 
     @staticmethod
     @callback

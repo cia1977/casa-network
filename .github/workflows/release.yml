@@ -2,7 +2,7 @@ name: Casa Network
 on:
   push:
     branches: [main]
-    paths: ['notes/v0.2.0.md']
+    paths: ['notes/v0.3.0.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,8 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          python3 -m pip install "aiohttp==3.14.5"
+          python3 tests/direct.py
           python3 tests/check.py
           node --check custom_components/casa_network/panel.js
           node tests/panel.cjs
@@ -30,5 +32,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip -r Casa-Network-0.2.0.zip custom_components -x '*__pycache__*'
-          gh release view v0.2.0 >/dev/null 2>&1 || gh release create v0.2.0 Casa-Network-0.2.0.zip --target "$GITHUB_SHA" --title "Casa Network v0.2.0" --notes-file notes/v0.2.0.md
+          zip -r Casa-Network-0.3.0.zip custom_components -x '*__pycache__*'
+          gh release view v0.3.0 >/dev/null 2>&1 || gh release create v0.3.0 Casa-Network-0.3.0.zip --target "$GITHUB_SHA" --title "Casa Network v0.3.0" --notes-file notes/v0.3.0.md

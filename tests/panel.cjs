@@ -36,3 +36,10 @@ ports.h={states:{'binary_sensor.nat':{state:'on'},'binary_sensor.lan1':{state:'o
 assert.match(ports.metric('nat'),/Igen/);
 assert.match(ports.metric('lan1'),/Nincs kapcsolat/);
 assert.doesNotMatch(ports.metric('lan1'),/Kiesés/);
+ports.h.states['binary_sensor.lan1']={state:'on',attributes:{link_speed_mbps:1000}};
+assert.match(ports.metric('lan1'),/Mbit/);
+ports.cfg.sources.external='binary_sensor.external';
+ports.h.states['binary_sensor.external']={state:'unavailable'};
+assert.match(ports.metric('external'),/Nincs adat/);
+ports.h.states['binary_sensor.external']={state:'on'};
+assert.match(ports.metric('external'),/Engedélyezve/);

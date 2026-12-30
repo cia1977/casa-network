@@ -4,6 +4,7 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.helpers import entity_registry as er
+from .native import BOOL, LABELS, Poller, uid
 from .discovery import discover
 from .const import DOMAIN, PATH, VERSION
 
@@ -12,7 +13,23 @@ URL = "/casa-network-assets/panel.js"
 
 
 async def async_setup_entry(hass, entry):
-    entry.runtime_data = discover(er.async_get(hass).entities.values(), entry.options)
+    registry = er.async_get(hass)
+    sources = discover(registry.entities.values(), entry.options)
+    poller = None
+    if entry.data.get("srm"):
+        poller = Poller(hass, entry)
+        await poller.async_refresh()
+        for key in LABELS:
+            domain = "binary_sensor" if key in BOOL else "sensor"
+            item = registry.async_get_or_create(
+                domain, DOMAIN, uid(entry, key), config_entry=entry,
+                suggested_object_id="casa_network_srm_" + key,
+            )
+            if item.disabled_by is None:
+                sources[key] = item.entity_id
+            else:
+                sources.pop(key, None)
+    entry.runtime_data = {"sources": sources, "poller": poller}
     if DOMAIN not in hass.data:
         await hass.http.async_register_static_paths([
             StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
@@ -22,11 +39,13 @@ async def async_setup_entry(hass, entry):
         hass, frontend_url_path=PATH, webcomponent_name="casa-network-panel",
         sidebar_title="Casa Network", sidebar_icon="mdi:lan",
         module_url=f"{URL}?v={VERSION}", require_admin=True,
-        config={"sources": entry.runtime_data, "version": VERSION},
+        config={"model": entry.data.get("kaon", {}).get("model"), "sources": sources, "direct": poller is not None, "version": VERSION},
     )
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except BaseException:
+        if poller:
+            await poller.router.close()
         frontend.async_remove_panel(hass, PATH)
         raise
     return True
@@ -36,4 +55,6 @@ async def async_unload_entry(hass, entry):
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, PATH)
+    if poller := entry.runtime_data["poller"]:
+        await poller.router.close()
     return True
