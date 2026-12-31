@@ -6,7 +6,13 @@ with sync_playwright() as pw:
     page=browser.new_page()
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
-    page.set_content('<body style="margin:0"><casa-network-panel></casa-network-panel>')
+    modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
+    page.route("https://ha.test/**", lambda route: route.fulfill(
+        content_type="text/javascript", body=modem.read_text()
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.7.1.js") else route.fulfill(
+        content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
+    ))
+    page.goto("https://ha.test/")
     page.add_script_tag(path=str(Path(__file__).resolve().parents[1]/'custom_components/casa_network/panel.js'))
     page.evaluate("""()=>{
       const p=document.querySelector('casa-network-panel');
