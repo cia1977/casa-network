@@ -104,3 +104,16 @@ assert.doesNotMatch(missing.metric('ds'),/Korábbi adat/);
 assert.match(ctx.readReason('http_503'),/HTTP hibakód 503/);
 assert.match(ctx.readReason('rpc_-32001'),/JSON-RPC hibakód -32001/);
 assert.equal(ctx.readReason('untrusted message'),'');
+(async()=>{
+ const p=new ctx.Panel(),sent=[];
+ p.telekom={id:'demo',bands:[true,false]};
+ assert.match(p.wifiControls(),/Telekom Wi-Fi/);
+ assert.equal((p.wifiControls().match(/role="switch"/g)||[]).length,2);
+ p.h={callWS:async q=>{sent.push(q);return {enabled:q.enabled}}};
+ ctx.window={confirm:()=>false};await p.toggleBand(0);assert.equal(sent.length,0);
+ ctx.window.confirm=()=>true;await p.toggleBand(0);await p.toggleBand(1);
+ assert.deepEqual(sent.map(q=>[q.type,q.band,q.enabled,q.confirmed]),[
+  ['casa_network/primary_wifi',0,false,true],['casa_network/primary_wifi',1,true,true]]);
+ p.telekom.bands=[null,null];await p.toggleBand(0);assert.equal(sent.length,2);
+ console.log('OK: Telekom Wi-Fi panel, confirmation, command scope, unavailable states');
+})().catch(err=>{console.error(err);process.exitCode=1});

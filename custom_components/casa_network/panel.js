@@ -1,4 +1,4 @@
-// Casa Network · only reads states and Recorder history from this HA session.
+// Casa Network · HA state, history and confirmed modem Wi-Fi controls.
 const names = {
  cm_status:"Modem lekérdezése",ds_count:"Vételi csatornák",us_count:"Adási csatornák",ds_max:"Vételi szint · max.",us_min:"Adási szint · min.",
  external:"Külső SRM-hozzáférés",nat:"NAT mögött",wanport:"WAN port",lan1:"LAN 1",lan2:"LAN 2",lan3:"LAN 3",lan4:"LAN 4",
@@ -33,6 +33,12 @@ function timeline(rows,start,end){
  return {spans,up,down,unknown:end-start-up-down};
 }
 const css=`
+.bands{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.band{padding:18px;text-align:left;display:flex;align-items:center;gap:14px}
+.band:disabled{opacity:.65;cursor:default}.band:enabled:hover{border-color:var(--gold)}
+.band i{margin-left:auto;background:#55555c;padding:4px;border-radius:20px;min-width:48px}
+.band i:before{content:"";display:block;width:20px;height:20px;border-radius:100%;background:#fff}
+.band[aria-checked=true] i{background:#bc852d}.band[aria-checked=true] i:before{transform:translateX(20px)}
 .open-modem{display:block;color:#ffda94;border-radius:20px;padding:18px;border:1px solid #ffc36770;background:linear-gradient(145deg,#70400eaa,#20180eee);font-weight:bold}
 :host{display:block;color:#fffbf6;background:radial-gradient(ellipse at 98% 56%,#55301c75,transparent 55%),linear-gradient(145deg,#16181c,#0d0e11 68%);height:100%;overflow:auto;font:15px/1.45 system-ui;--gold:#ffda90;--muted:#d0ccca;color-scheme:dark}
 *{box-sizing:border-box}main{max-width:1510px;margin:auto;padding:clamp(12px,2.4vw,36px);padding-bottom:80px}
@@ -91,6 +97,7 @@ class CasaNetwork extends HTMLElement{
  this.shadowRoot.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.tab!==undefined){this.tab=Number(b.dataset.tab);this.draw();this.shadowRoot.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});this.refresh()}
+  else if(b.dataset.band!==undefined)this.toggleBand(Number(b.dataset.band));
   else if(b.dataset.key && this.ids[b.dataset.key])this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:this.ids[b.dataset.key]},bubbles:true,composed:true}));
  })}
  set panel(p){this.cfg=p?.config||{};this.history={};this.draw();this.refresh()}
@@ -107,11 +114,35 @@ class CasaNetwork extends HTMLElement{
   }
   if(token!==this.seq)return;
   this.autoModem={};this.kaon=Boolean(entry);
+  this.telekom=entry?.entry_id && Array.isArray(entry.primary_wifi)?{id:entry.entry_id,bands:entry.primary_wifi}:null;
   this.dsNote=entry && Object.hasOwn(dsNotes,entry.ds_status)?dsNotes[entry.ds_status]+readReason(entry.ds_reason):'';
   for(const item of entry?.entities||[]){
    if(item.domain==='sensor' && Object.hasOwn(modemKeys,item.key) && item.entity_id?.startsWith('sensor.'))
     this.autoModem[modemKeys[item.key]]=item.entity_id;
   }
+ }
+ wifiControls(){
+  if(!this.telekom)return '';
+  const buttons=['2,4 GHz','5 GHz'].map((name,i)=>{
+   const on=this.telekom.bands[i],known=typeof on==='boolean';
+   const label=!known?'Nem elérhető':on?'Bekapcsolva':'Kikapcsolva';
+   return `<button class="glass band" role="switch" aria-checked="${on===true}" data-band="${i}" ${this.busyWifi||!known?'disabled':''}><ha-icon icon="mdi:wifi"></ha-icon><span><b>${name}</b><br><small>${label}</small></span><i></i></button>`;
+  }).join('');
+  return '<h2>Telekom Wi-Fi · fő hálózatok</h2><div class="bands">'+buttons+'</div><p role="status">'+escapeText(this.wifiMsg||'')+'</p>';
+ }
+ async toggleBand(band){
+  const current=this.telekom?.bands[band];
+  if(this.busyWifi||typeof current!=='boolean'||![0,1].includes(band))return;
+  const name=band?'5 GHz':'2,4 GHz',enabled=!current;
+  if(!window.confirm((enabled?'Bekapcsolod':'Kikapcsolod')+' a Telekom '+name+'-es fő Wi-Fi-hálózatát? A modem Wi-Fi-kapcsolatai átmenetileg megszakadhatnak.'))return;
+  const entry_id=this.telekom.id;
+  this.busyWifi=true;this.wifiMsg='Mentés és ellenőrzés…';this.draw();
+  try{
+   const result=await this.h.callWS({type:'casa_network/primary_wifi',entry_id,band,enabled,confirmed:true});
+   if(result?.enabled!==enabled)throw Error();
+   this.wifiMsg=name+' · '+(enabled?'Bekapcsolás':'Kikapcsolás')+' visszaigazolva.';
+  }catch{this.wifiMsg='A mentés nem igazolható. Ellenőrizd a modem Wi-Fi-beállítását.'}
+  finally{this.busyWifi=false;this.draw();this.refresh()}
  }
  connectedCallback(){
   for(const key of ['panel','hass'])if(Object.hasOwn(this,key)){const v=this[key];delete this[key];this[key]=v}
@@ -203,7 +234,7 @@ class CasaNetwork extends HTMLElement{
  }
  draw(){
   if(!this.h||!this.cfg||!this.isConnected)return;
-  const sig=JSON.stringify([this.tab,this.cfg.model,this.cfg.cg,this.kaon,this.dsNote,Boolean(this.h.panels?.['casa-modem']),this.ids,this.range,this.failed,Object.values(this.ids).map(id=>[this.h.states[id]?.last_updated,this.h.states[id]?.state])]);
+  const sig=JSON.stringify([this.tab,this.telekom,this.busyWifi,this.wifiMsg,this.cfg.model,this.cfg.cg,this.kaon,this.dsNote,Boolean(this.h.panels?.['casa-modem']),this.ids,this.range,this.failed,Object.values(this.ids).map(id=>[this.h.states[id]?.last_updated,this.h.states[id]?.state])]);
   if(sig===this.sig)return;this.sig=sig;
   const group=(n,keys)=>`<h2>${n}</h2><div class="grid">${keys.map(k=>this.metric(k)).join('')}</div>`;
   const graphs=(a,b)=>'<div class="chart">'+this.plot(a,'#ffcb74')+this.plot(b,'#75dbff')+'</div>';
@@ -220,13 +251,13 @@ class CasaNetwork extends HTMLElement{
   const pages=[
    ()=>group('Internet és router',['online','rx','tx','clients'])+this.uptime()+graphs('rx','tx')+(this.kaon?summary():group(modem,['ds','us','snr','errors']))+sys(),
    ()=>group(this.cfg.direct?'Synology · közvetlen SRM':'Synology RT6600ax',['online','nat','rcpu','rram','clients','wifi24','wifi5','wired'])+this.uptime()+group('Ethernet-portok',['wanport','lan1','lan2','lan3','lan4',...(this.cfg.direct?['external']:[]),...(this.ids.latency?['latency']:[])])+group('Router forgalma',['rx','tx'])+graphs('rx','tx')+this.plot('latency','#89e8cd'),
-   ()=>this.h?.panels?.['casa-modem']?'<a class="open-modem" href="/casa-modem">Casa Modem · Állapot és csatornák →</a>'+summary()+graphs('ds','snr')+(this.kaon?graphs('us','modem_temp'):''):this.cfg.cg?group(modem,['cm_status','cable','ds_count','us_count','ds','ds_max','us_min','us','snr','errors','modem_temp','modem_uptime'])+
+   ()=>this.h?.panels?.['casa-modem']?'<a class="open-modem" href="/casa-modem">Casa Modem · Állapot és csatornák →</a>'+summary()+this.wifiControls()+graphs('ds','snr')+(this.kaon?graphs('us','modem_temp'):''):this.cfg.cg?group(modem,['cm_status','cable','ds_count','us_count','ds','ds_max','us_min','us','snr','errors','modem_temp','modem_uptime'])+
      '<p class="note">Csak a szinkronizált csatornák mérési adatai. A hibaszám a számlálót közlő csatornák összesített értéke.</p>'+
      graphs('ds','snr')+this.channels('ds_count','Vételi csatornák')+this.channels('us_count','Adási csatornák'):
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i]))];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.6.6 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.6.7 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note">${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. <a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a></p></main>`;
   if(focus)this.shadowRoot.querySelector(focus.key?'[data-key="'+focus.key+'"]':'[aria-pressed=true]')?.focus({preventScroll:true})
  }

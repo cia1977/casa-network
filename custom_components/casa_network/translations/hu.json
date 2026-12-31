@@ -358,7 +358,7 @@
       },
       "kaon_https": {
         "title": "KAON CG3006 · HTTPS /ubus",
-        "description": "Kísérleti, csak olvasásra. A modem helyi adminjelszavát és az ellenőrzött SHA-256 ujjlenyomatot add meg. A kapcsolat kizárólag HTTPS-en, a 443-as porton történik. A szabványos ubus belépés firmware-függő.",
+        "description": "Kísérleti HTTPS-kapcsolat a 443-as porton. Add meg a modem helyi adminjelszavát és az ellenőrzött SHA-256 ujjlenyomatot. A két fő Wi-Fi-hálózatot rendszergazdaként, megerősítéssel kapcsolhatod.",
         "data": {
           "host": "Modem helyi IPv4-címe",
           "username": "Felhasználónév",

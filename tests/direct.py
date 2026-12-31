@@ -126,6 +126,7 @@ async def main():
             await ws.send_json({"id":obj["id"],"result":resp,"jsonrpc":"2.0"})
         return ws
     calls=[]
+    wifi_flags=["0","0"]
     async def ubus(req):
         q=await req.json()
         assert q["method"]=="call" and q["jsonrpc"]=="2.0"
@@ -145,10 +146,23 @@ async def main():
                 raise web.HTTPFound("/")
             answer={"result":{"status":"block" if mode.get("blocked") else "success",
                               "session":"0"*32 if mode.get("invalid") else "c"*32}}
+        elif obj=="uci" and method=="set":
+            index=int(args["section"][-1])
+            flag=args["values"]["disabled"]
+            assert flag in ("0","1") and index in (0,1)
+            assert args=={"config":"wireless","type":"wifi-iface","section":f"default_radio{index}","values":{"disabled":flag}}
+            if not mode.get("ignore"):wifi_flags[index]=flag
+            answer={}
+        elif obj=="uci" and method=="commit":
+            assert args=={"config":"wireless"}
+            answer={"status":"ok"}
+        elif obj=="bcmwifi":
+            assert method=="wifi" and args=={}
+            answer={"result":"ok"}
         elif obj=="uci":
             section=args["section"]
             assert args=={"config":"wireless","section":section,"type":"wifi-iface"}
-            answer={"values":{"device":"radio"+section[-1],"ifname":"wl"+section[-1],"ssid":"testwifi","key":"DO_NOT_EXPORT"}}
+            answer={"values":{"device":"radio"+section[-1],"ifname":"wl"+section[-1],"ssid":"testwifi","key":"DO_NOT_EXPORT","encryption":"sae-mixed","disabled":wifi_flags[int(section[-1])]}}
         else:
             answer={"board":{"hostname":"CG3006-001122","board_name":"kaon,cg3000t","model":"Kaonmedia CG3000T"},
                     "get_info":{"class":"CG3006","serial":"TESTDATA","mac":"02:00:00:00:11:22"},
@@ -274,6 +288,24 @@ async def main():
                 assert calls.count(("kaonsessionhelper","login"))==1
                 assert sample.get("ds_reason")==reason and "DO_NOT_EXPORT" not in repr(sample)
                 assert ("snr_min" in sample)==(reason is None)
+            for band in (0,1):
+                for wanted in (False,True):
+                    calls.clear()
+                    assert await asyncio.to_thread(instance.set_primary,band,wanted)
+                    assert wifi_flags[band]==("0" if wanted else "1") and wifi_flags[1-band]=="0"
+                    assert [x for x in calls if x[1] in ("set","commit","wifi")]==[("uci","set"),("uci","commit"),("bcmwifi","wifi")]
+            calls.clear()
+            await asyncio.to_thread(instance.set_primary,0,True)
+            assert ("uci","set") not in calls
+            mode["ignore"]=True
+            try:
+                await asyncio.to_thread(instance.set_primary,0,False)
+            except api.MutationUncertain:
+                assert calls.count(("uci","set"))==1
+            else:
+                raise AssertionError("unverified write")
+            del mode["ignore"]
+            print("OK: CG3006 primary Wi-Fi on/off, independent bands, no-op, readback mismatch")
             ports.clear()
             print("OK: HTTPS ubus, session lifecycle, Wi-Fi, DOCSIS, TLS pin, rejection, no redirect or WSS")
             real_tls=driver.tls_socket

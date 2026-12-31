@@ -358,7 +358,7 @@
       },
       "kaon_https": {
         "title": "KAON CG3006 · HTTPS /ubus",
-        "description": "Experimental read-only mode. Enter the local admin password and verified certificate SHA-256 fingerprint. HTTPS port 443 only. Standard ubus login depends on firmware.",
+        "description": "Experimental HTTPS mode on port 443. Enter the local admin password and verified SHA-256 certificate fingerprint. Admins can toggle the two primary Wi-Fi networks after confirmation.",
         "data": {
           "host": "Modem local IPv4",
           "username": "Username",

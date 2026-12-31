@@ -21,7 +21,7 @@ from .dashboard_data import describe_entity,channel_rows,interfaces,measurements
 _LOGGER=logging.getLogger(__name__)
 _KEY=f"{DOMAIN}.sidebar"
 _PATHS=("casa-modem","casa-modem-modems","casa-modem-monitor")
-_ASSET="/casa_network_assets/panel-0.6.6.js"
+_ASSET="/casa_network_assets/panel-0.6.7.js"
 
 @dataclass
 class PanelState:
@@ -30,6 +30,7 @@ class PanelState:
     path:str|None=None
     assets:bool=False
     websocket:bool=False
+    wifi_busy:set[str]=field(default_factory=set)
     cancel_remove:Any=None
 
 def _state(hass):
@@ -48,6 +49,7 @@ async def async_add_entry(hass,entry):
             state.assets=True
         if not state.websocket:
             websocket_api.async_register_command(hass,ws_snapshot)
+            websocket_api.async_register_command(hass,ws_primary_wifi)
             websocket_api.async_register_command(hass,ws_support_export)
             websocket_api.async_register_command(hass,ws_fault_report)
             state.websocket=True
@@ -59,7 +61,7 @@ async def async_add_entry(hass,entry):
                 await panel_custom.async_register_panel(hass,frontend_url_path=path,
                     webcomponent_name="casa-modem-panel",sidebar_title="Casa Modem",
                     sidebar_icon="mdi:router-network",module_url=_ASSET,require_admin=True,
-                    config={"version":"0.6.6"})
+                    config={"version":"0.6.7"})
             except ValueError:
                 # Another integration may register the same route during startup.
                 continue
@@ -127,13 +129,14 @@ def build_snapshot(hass):
         output.append({"entry_id":entry.entry_id,"title":entry.title,"model":model,"model_name":MODELS[model],
           "device_id":device_ids[0] if len(device_ids)==1 else None,
           "pending":pending,"freshness":age,
+          "primary_wifi":_primary_states(entry, coord) if model=="kaon_cg3006" and entry.data.get("cg_https") else None,
           "ds_reason":raw.get("ds_reason") if model=="kaon_cg3006" and raw.get("ds_status")=="request" else None,
           "ds_status":raw.get("ds_status") if model=="kaon_cg3006" and raw.get("ds_status") in ("request","format","empty","unlocked") else None,
           "entities":items,"channels":channel_rows(raw,model),"interfaces":interfaces(raw),
           "measurements":measurements(raw),"events":documents_log(raw),
           "nat_rules":nat_rules(raw) if model!="sagemcom_fast3896" or ((raw.get("network") or {}).get("mode")=="router" and (raw.get("network") or {}).get("bridge_mode")=="OFF") else None,
           "clients":client_snapshot(raw,model,age,pending)})
-    return {"entries":output,"version":"0.6.6"}
+    return {"entries":output,"version":"0.6.7"}
 
 @websocket_api.websocket_command({"type":f"{DOMAIN}/dashboard"})
 @websocket_api.require_admin
@@ -201,3 +204,45 @@ async def ws_fault_report(hass,connection,msg):
         connection.send_error(msg["id"],"invalid_input","Invalid fault report or contact data")
     except Exception:
         connection.send_error(msg["id"],"unavailable","Fault report currently unavailable")
+
+def _primary_states(entry, coord):
+    data = coord.data or {}
+    if (entry.options.get("factory_reset_pending") or not data.get("identity_ready")
+            or freshness(coord, data)["status"] != "fresh"):
+        return [None, None]
+    return [data.get(prefix+"_primary_enabled") if data.get(prefix+"_security_value") in
+            ("psk2","sae","sae-mixed") else None for prefix in ("wifi_24","wifi_5")]
+
+
+@websocket_api.websocket_command({"type":f"{DOMAIN}/primary_wifi", "entry_id":str,
+                                  "band":int, "enabled":bool, "confirmed":bool})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_primary_wifi(hass, connection, msg):
+    """Only explicit admin toggles on a currently active HTTPS CG3006."""
+    key, band, wanted = msg["entry_id"], msg["band"], msg["enabled"]
+    state = _state(hass)
+    entry = next((e for e in hass.config_entries.async_entries(DOMAIN)
+                  if e.entry_id == key and key in state.entries and e.unique_id
+                  and e.data.get("modem_model") == "kaon_cg3006"
+                  and e.data.get("cg_https") is True), None)
+    coord = getattr(entry, "runtime_data", None)
+    if (coord is None or key in state.wifi_busy or msg["confirmed"] is not True
+            or type(band) is not int or band not in (0,1) or type(wanted) is not bool
+            or type(_primary_states(entry, coord)[band]) is not bool):
+        connection.send_error(msg["id"], "unavailable", "Wi-Fi control unavailable")
+        return
+    state.wifi_busy.add(key)
+    try:
+        try:
+            await hass.async_add_executor_job(coord.client.set_primary, band, wanted)
+        finally:
+            await coord.async_refresh()
+        if key not in state.entries or _primary_states(entry, coord)[band] is not wanted:
+            raise ValueError("Unconfirmed state")
+    except Exception:
+        connection.send_error(msg["id"], "unverified", "Verify Wi-Fi state on the modem")
+    else:
+        connection.send_result(msg["id"], {"enabled":wanted})
+    finally:
+        state.wifi_busy.discard(key)

@@ -1,4 +1,4 @@
-"""Opt-in CG3006 HTTPS JSON-RPC telemetry. No WebSocket or write fallback."""
+"""Opt-in CG3006 HTTPS JSON-RPC telemetry. Explicit primary Wi-Fi toggles only."""
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
 import gzip
@@ -8,7 +8,7 @@ import zlib
 import re
 import time
 
-from .api import KaonClient, KaonError, AuthenticationError, FormUnavailable, _safe_failure
+from .api import MutationUncertain, KaonClient, KaonError, AuthenticationError, FormUnavailable, _safe_failure
 from .transport import MAX_BODY, TransportError, tls_socket
 
 _READS = {
@@ -264,6 +264,50 @@ class HTTPSModem(KaonClient):
 
     def change_wifi(self,*args,**kwargs):
         raise FormUnavailable("Read only")
+
+    def _primary(self, band):
+        section = f"default_radio{band}"
+        reply = self._call("uci", "get", {"config":"wireless", "type":"wifi-iface", "section":section})
+        values = reply.get("values") if isinstance(reply, dict) else None
+        row = values.get(section, values) if isinstance(values, dict) else None
+        if (not isinstance(row, dict) or row.get("device") != f"radio{band}"
+                or row.get("ifname") != f"wl{band}" or row.get(".name", section) != section
+                or row.get("mode", "ap") != "ap" or not row.get("ssid")
+                or row.get("encryption") not in ("psk2", "sae", "sae-mixed")
+                or str(row.get("disabled")) not in ("0", "1")):
+            raise FormUnavailable("Unverified Wi-Fi profile")
+        return str(row["disabled"]) == "0", row.get("ssid"), row.get("encryption")
+
+    def set_primary(self, band, wanted):
+        """One confirmed admin request. Never resend an uncertain write."""
+        if type(band) is not int or band not in (0, 1) or type(wanted) is not bool:
+            raise FormUnavailable("Invalid primary network")
+        with self._lock:
+            self._login()
+            try:
+                self._identity(True)
+                previous = self._primary(band)
+                if previous[0] == wanted:
+                    return True
+                steps = (
+                    ("uci", "set", {"config":"wireless", "type":"wifi-iface",
+                     "section":f"default_radio{band}", "values":{"disabled":"0" if wanted else "1"}}),
+                    ("uci", "commit", {"config":"wireless"}),
+                    ("bcmwifi", "wifi", {}),
+                )
+                try:
+                    for group, method, args in steps:
+                        reply = self._call(group, method, args)
+                        if not isinstance(reply, dict) or (reply and reply.get("status", reply.get("result")) != "ok"):
+                            raise MutationUncertain("Unverified Wi-Fi response")
+                    time.sleep(0.5)
+                    if self._primary(band) != (wanted, *previous[1:]):
+                        raise MutationUncertain("Wi-Fi readback failed")
+                    return True
+                except KaonError:
+                    raise MutationUncertain("Verify Wi-Fi state before retrying") from None
+            finally:
+                self.close()
 
     def system_action(self,*args,**kwargs):
         raise FormUnavailable("Read only")

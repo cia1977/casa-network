@@ -14,7 +14,7 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 
 ## KAON CG3006 · HTTPS /ubus
 
-Új, választható, kísérleti mód a HTTPS-en JSON-RPC-t használó CG3006 modemekhez. Csak állapotot olvas. A 443-as porton ellenőrzi a megadott tanúsítványt, majd ellenőrzi a modem készenlétét és KAON-munkamenetet kér. A WebSocket mód külön választható. A két mód között nincs automatikus váltás.
+Új, választható, kísérleti mód a HTTPS-en JSON-RPC-t használó CG3006 modemekhez. A lekérdezések csak olvasnak. A **Kábelmodem → Telekom Wi-Fi** részen a rendszergazda külön megerősítéssel kapcsolhatja a két fő Wi-Fi-hálózatot. A művelet a Wi-Fi-kapcsolatokat átmenetileg megszakíthatja. A vendéghálózatokat és a Synology beállításait külön kell kezelni. A 443-as porton ellenőrzi a megadott tanúsítványt, majd ellenőrzi a modem készenlétét és KAON-munkamenetet kér. A WebSocket mód külön választható. A két mód között nincs automatikus váltás.
 
 Frissítés és a Home Assistant újraindítása után válaszd a **Beállítások → Eszközök és szolgáltatások → Casa Network → Szolgáltatás hozzáadása → KAON CG3006 · HTTPS /ubus** lehetőséget. Add meg a modem helyi IPv4-címét, admin felhasználónevét, saját jelszavát és a helyi modemoldalon ellenőrzött SHA-256 tanúsítvány-ujjlenyomatot. Böngészős munkamenet-azonosító nem szükséges.
 
