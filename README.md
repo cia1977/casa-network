@@ -90,3 +90,5 @@ A 0.4.3-as verziótól a cg_transport.py a [Magyar Telekom HGW/ONT CG3006 kliens
 ## Switch és hőmérséklet
 
 A [0.7.0 beállítási útmutatója](notes/v0.7.0.md) tartalmazza a TL-SG1024DE helyi HTTP-kapcsolatának feltételeit és a CG3006 hőmérsékleti értesítés beállítását. A TP-Link protokoll ellenőrzéséhez használt nyilvános projektek a [ha-tplink-monitor](https://github.com/bairnhard/ha-tplink-monitor) és az [essstat](https://github.com/psmode/essstat). Egyik telepítésére sincs szükség.
+
+A **Router** melletti **Switch** fülön kézzel párosíthatod a portokat az SRM vezetékes klienseivel. [IP-címek és párosítás](notes/v0.7.2.md)

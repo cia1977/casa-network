@@ -86,7 +86,10 @@ def ws_ports(hass,connection,msg):
     for entry in hass.config_entries.async_entries(DOMAIN):
         runtime=getattr(entry,"runtime_data",None)
         if isinstance(runtime,dict) and runtime.get("tplink") and entry.data.get("tplink"):
-            connection.send_result(msg["id"],runtime["tplink"].snapshot)
+            poller = runtime.get("poller")
+            clients = getattr(poller.router, "wired", None) if poller and poller.last_update_success and not poller.failure else None
+            connection.send_result(msg["id"], {**runtime["tplink"].snapshot,
+                                               "clients": clients, "switch_id": entry.entry_id})
             return
     connection.send_result(msg["id"],{})
 

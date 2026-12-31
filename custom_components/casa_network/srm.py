@@ -28,6 +28,29 @@ def number(v):
     return type(v) in (float, int) and math.isfinite(v) and v >= 0
 
 
+def wired_clients(payload):
+    """Only expose the fields needed for manual switch assignments."""
+    rows = (payload.get("devices") or {}).get("devices")
+    if not isinstance(rows, list):
+        return None
+    clients = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("connection") != "ethernet" or row.get("is_online") is not True:
+            continue
+        mac = str(row.get("mac") or row.get("mac_address") or "").upper().replace("-", ":")
+        if not re.fullmatch(r"(?:[A-F0-9]{2}:){5}[A-F0-9]{2}", mac) or mac == "00:00:00:00:00:00":
+            continue
+        name = row.get("name") or row.get("hostname") or row.get("host_name")
+        addr = row.get("ip") or row.get("ip_addr") or row.get("ip_address") or row.get("ipv4")
+        try:
+            ip = ipaddress.IPv4Address(str(addr))
+        except ValueError:
+            ip = None
+        clients[mac] = dict(mac=mac, name=name[:64] if isinstance(name, str) else "",
+                            ip=str(ip) if ip and not ip.is_unspecified else "")
+    return sorted(clients.values(), key=lambda c: (c["name"].casefold(), c["mac"]))
+
+
 def parse(payload):
     result = {}
     wan = payload.get("wan", {}).get("ipv4") or {}
@@ -133,6 +156,7 @@ class Router:
                         data = parse(parts)
                         if not data:
                             raise Failure("no_data")
+                        self.wired = wired_clients(parts)
                         return data
                 raise Failure("session")
         except aiohttp.ClientSSLError:

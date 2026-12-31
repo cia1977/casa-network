@@ -36,3 +36,8 @@ assert discover(a,{'auto_srm':False,'cpu':'sensor.cpu'})=={'cpu':'sensor.cpu'}
 a[-1].disabled_by='user'
 assert 'wired' not in discover(a,{})
 print('OK: 15 SRM bindings, manual choices, multiple routers, disabled sensors')
+
+clients=runpy.run_path(str(c/'srm.py'))['wired_clients']
+wired=dict(mac='02-00-00-00-00-01',connection='ethernet',is_online=True,name='NAS',ip_addr='192.168.1.20',private='ignore')
+assert clients({'devices':{'devices':[wired,dict(wired,is_online=False,mac='02-00-00-00-00-02'),dict(wired,connection='wifi',mac='02-00-00-00-00-03')]}})==[dict(mac='02:00:00:00:00:01',name='NAS',ip='192.168.1.20')]
+assert clients({}) is None
