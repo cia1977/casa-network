@@ -194,6 +194,22 @@ async def main():
             api=import_module("gateway_kaon.api")
             driver=import_module("gateway_kaon.transport")
             https=import_module("gateway_kaon.https_ubus")
+            import gzip
+            wrapped = b'[{"id":"1","result":[0,{}]}]'
+            for raw in (wrapped, gzip.compress(wrapped), b" \xef\xbb\xbf" + wrapped):
+                assert https._decode(raw, 1, "ready")["result"] == [0,{}]
+            for stage in ("ready","login","board","data"):
+                for body,reason in [(b"", "empty"),(b"<html>", "html"),(b"{","syntax"),
+                                    (b"[]","shape"),(b'{"id":2,"result":[]}',"id"),
+                                    (b'{"id":true,"result":[]}',"id"),
+                                    (b'{"id":1,"jsonrpc":"1.0","result":[]}',"version"),
+                                    (b"\x1f\x8b","gzip"),(b"x"*(https.MAX_BODY+1),"large")]:
+                    try:
+                        https._decode(body, 1, stage)
+                    except api.KaonError as exc:
+                        assert exc.cg_detail == f"cg_{stage}_{reason}"
+                    else:
+                        raise AssertionError(reason)
             def modem_https(fp=pin):
                 return https.HTTPSModem("10.0.0.1","admin","demo",fp)
             try:

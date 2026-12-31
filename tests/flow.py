@@ -122,7 +122,7 @@ async def check():
             await f.async_step_kaon_https(pinned)
         login.assert_awaited_once_with(f.hass,"kaon_cg3006","10.0.0.2","admin","test","a0"*32,cg_https=True)
         assert f._customer_pending[3]["cg_https"] is True
-    for reason in ("cg_pin_443","cg_pin_8000","cg_timeout_8000","cg_login_timeout"):
+    for reason in ("cg_ready_html","cg_login_id","cg_board_shape","cg_data_empty","cg_pin_443","cg_pin_8000","cg_timeout_8000","cg_login_timeout"):
         error=Exception()
         error.cg_detail=reason
         api=Obj(KaonClient=MagicMock(side_effect=error),AuthenticationError=ValueError)

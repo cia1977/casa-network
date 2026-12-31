@@ -74,6 +74,12 @@ async def _entry_login(hass,entry,host,user,password,trust):
 
 def _error(err):
     detail=getattr(err,"cg_detail",None)
+    if detail in {
+        f"cg_{stage}_{cause}"
+        for stage in ("ready", "login", "board", "data")
+        for cause in ("large", "gzip", "empty", "html", "syntax", "shape", "id", "version")
+    }:
+        return detail
     if detail in ("cg_upgrade","cg_login_timeout","cg_http_status","cg_json","cg_encoding","cg_not_ready","cg_blocked","cg_session","cg_read","cg_identity") or detail in {
         f"cg_{reason}_{port}" for reason in ("timeout","tls","refused","connection","pin") for port in (443,8000)
     }:

@@ -1,7 +1,10 @@
 """Opt-in CG3006 HTTPS JSON-RPC telemetry. No WebSocket or write fallback."""
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
+import gzip
+import io
 import json
+import zlib
 import re
 import time
 
@@ -26,6 +29,43 @@ def failure(detail, kind=KaonError):
     return err
 
 
+def _decode(raw, identifier, stage):
+    """Report only a fixed stage and cause. Never retain response text in errors."""
+    def invalid(reason):
+        return failure(f"cg_{stage}_{reason}")
+
+    if len(raw) > MAX_BODY:
+        raise invalid("large")
+    if raw.startswith(b"\x1f\x8b"):
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw = stream.read(MAX_BODY + 1)
+        except (OSError, EOFError, zlib.error):
+            raise invalid("gzip") from None
+        if len(raw) > MAX_BODY:
+            raise invalid("large")
+    raw = raw.strip().removeprefix(b"\xef\xbb\xbf").strip()
+    if not raw:
+        raise invalid("empty")
+    if raw.startswith(b"<"):
+        raise invalid("html")
+    try:
+        reply = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise invalid("syntax") from None
+    if isinstance(reply, list) and len(reply) == 1:
+        reply = reply[0]
+    if not isinstance(reply, dict) or not ("result" in reply or "error" in reply):
+        raise invalid("shape")
+    # One request at a time. Accept a decimal string echo but never a different ID.
+    echo = reply.get("id")
+    if type(echo) not in (int, str) or str(echo) != str(identifier):
+        raise invalid("id")
+    if reply.get("jsonrpc", "2.0") != "2.0":
+        raise invalid("version")
+    return reply
+
+
 class PinnedConnection(HTTPConnection):
     """Use HTTP framing only over the already verified local TLS socket."""
     def __init__(self, host, pin):
@@ -46,14 +86,20 @@ class HTTPSModem(KaonClient):
             raise failure("cg_timeout_443")
         login = (group, method) == _LOGIN
         helper = login or (group, method) == _READY
-        self._id = 1 if helper else self._id + 1
-        message = {"id":self._id,"jsonrpc":"2.0","method":"call",
+        stage = "login" if login else "ready" if helper else "board" if group == "system" else "data"
+        if helper:
+            self._id = 1
+        else:
+            self._seq += 1
+            self._id = int(f"{self._base}{self._seq}")
+        message = {"jsonrpc":"2.0","id":self._id,"method":"call",
                    "params":[_ANON if helper else self._sid,group,method,args]}
         if self._conn is None:
             self._conn = PinnedConnection(self.host,self.fingerprint)
         try:
             self._conn.request("POST","/ubus",json.dumps(message,separators=(",",":")).encode(),
-                               {"Content-Type":"application/json","Accept":"application/json",
+                               {"Content-Type":"application/json","Accept":"application/json, text/plain, */*",
+                                "Referer":"https://"+self.host+"/",
                                 "Origin":"https://"+self.host})
             response = self._conn.getresponse()
             if response.status in (401,403) and login:
@@ -61,9 +107,7 @@ class HTTPSModem(KaonClient):
             if response.status != 200:
                 raise failure("cg_http_status")
             raw = response.read(MAX_BODY+1)
-            if len(raw)>MAX_BODY:
-                raise failure("cg_json")
-            reply = json.loads(raw)
+            reply = _decode(raw, self._id, stage)
         except TransportError as err:
             self._drop()
             raise _safe_failure(err) from None
@@ -73,15 +117,10 @@ class HTTPSModem(KaonClient):
         except (HTTPException,OSError):
             self._drop()
             raise failure("cg_connection_443") from None
-        except (ValueError,RecursionError):
-            self._drop()
-            raise failure("cg_json") from None
         finally:
             if self._conn is not None and 'response' in locals() and not response.isclosed():
                 response.close()
                 self._drop()
-        if not isinstance(reply,dict) or reply.get("id")!=self._id or reply.get("jsonrpc")!="2.0":
-            raise failure("cg_json")
         result = reply.get("result")
         if helper:
             reason = "cg_session" if login else "cg_not_ready"
@@ -111,6 +150,8 @@ class HTTPSModem(KaonClient):
 
     def _login(self):
         self.close()
+        self._base = str(int(time.time() * 1000))[-5:]
+        self._seq = 0
         self._deadline = time.monotonic()+45
         try:
             # The GUI hashes one byte per character and rejects code points >255.
