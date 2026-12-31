@@ -98,12 +98,23 @@ async def check():
     assert 'overview' not in menu['menu_options'] and 'manual' in menu['menu_options']
     assert (await f.async_step_manual())['step_id']=='manual'
     assert "kaon_pinned" in menu["menu_options"]
-    pinned=dict(host="10.0.0.2",fingerprint="a0:"*31+"a0",password="test",isolated=True)
+    pinned=dict(host="10.0.0.2",fingerprint="a0:"*31+"a0",username="admin",password="test",isolated=True)
     assert (await f.async_step_kaon_pinned({**pinned,"fingerprint":"0"}))["errors"]["fingerprint"]=="cg_pin_format"
     with patch.object(f,"_finish_initial",new_callable=AsyncMock) as finish:
         await f.async_step_kaon_pinned(pinned)
         finish.assert_awaited_once_with(verified_pin="a0"*32)
     from custom_components.casa_network.gateway import auth,config_flow as gateway_flow
+    form=await f.async_step_kaon_pinned()
+    fields=list(form["data_schema"].schema)
+    assert [k.key for k in fields]==["host","username","password","fingerprint","isolated"]
+    assert fields[1].default=="admin" and fields[2].default is None
+    with patch.object(gateway_flow,"authenticate",new_callable=AsyncMock) as login:
+        assert (await f.async_step_kaon_pinned({**pinned,"username":"guest"}))["errors"]["username"]=="cg_admin_required"
+        login.assert_not_awaited()
+        login.return_value=Obj(identifier="sample",model="kaon_cg3006",data={})
+        with patch.object(f,"async_step_customer_contact",new_callable=AsyncMock):
+            await f.async_step_kaon_pinned({**pinned,"password":" demo! "})
+        login.assert_awaited_once_with(f.hass,"kaon_cg3006","10.0.0.2","admin"," demo! ","a0"*32)
     for reason in ("cg_pin_443","cg_pin_8000","cg_timeout_8000","cg_login_timeout"):
         error=Exception()
         error.cg_detail=reason

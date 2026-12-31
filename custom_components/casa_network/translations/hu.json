@@ -349,8 +349,9 @@
         "description": "A modem saját adminjelszavát és a helyi modemoldalon ellenőrzött SHA-256 ujjlenyomatot add meg. A kettőspontok maradhatnak. Belépés előtt a 443-as és a 8000-es port tanúsítványát is ellenőrizzük.",
         "data": {
           "host": "Modem helyi IPv4-címe",
-          "fingerprint": "SHA-256",
-          "password": "Modemjelszó (admin)",
+          "username": "Felhasználónév",
+          "password": "Jelszó",
+          "fingerprint": "Tanúsítvány · SHA-256",
           "isolated": "Ellenőriztem, hogy ez a KAON CG3006 helyi címe."
         }
       }
@@ -409,7 +410,8 @@
       "cg_timeout_8000": "CG3006 · 8000 · Időtúllépés kapcsolódáskor.",
       "cg_refused_8000": "CG3006 · 8000 · A modem elutasította a kapcsolatot.",
       "cg_tls_8000": "CG3006 · 8000 · A TLS-kapcsolat nem jött létre.",
-      "cg_connection_8000": "CG3006 · 8000 · A kapcsolat megszakadt vagy nem jött létre."
+      "cg_connection_8000": "CG3006 · 8000 · A kapcsolat megszakadt vagy nem jött létre.",
+      "cg_admin_required": "A CG3006 kapcsolat az admin felhasználónevet támogatja."
     },
     "abort": {
       "already_configured": "Ez a modem vagy IP-cím már szerepel egy integrációban. Előbb távolítsd el a régi integráció bejegyzését.",

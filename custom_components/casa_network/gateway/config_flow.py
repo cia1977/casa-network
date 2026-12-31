@@ -357,10 +357,13 @@ class TelekomConfigFlow:
         if user_input is not None:
             host=defaults["host"].strip()
             pin=re.sub(r"[\s:]", "", defaults["fingerprint"]).lower()
+            username=defaults.get("username","").strip()
             if not private_ipv4(host):
                 errors["host"]="cg_address"
             elif not re.fullmatch(r"[a-f0-9]{64}",pin):
                 errors["fingerprint"]="cg_pin_format"
+            elif username!="admin":
+                errors["username"]="cg_admin_required"
             elif not defaults.get("password"):
                 errors["password"]="invalid_auth"
             elif not defaults.get("isolated"):
@@ -368,12 +371,13 @@ class TelekomConfigFlow:
             else:
                 self._selected="kaon_cg3006"
                 self._full_selected=None
-                self._initial=(host,"admin",defaults["password"],Evidence(frozenset()))
+                self._initial=(host,username,defaults["password"],Evidence(frozenset()))
                 return await self._finish_initial(verified_pin=pin)
         return self.async_show_form(step_id="kaon_pinned",errors=errors,data_schema=vol.Schema({
             vol.Required("host",default=defaults.get("host","")):str,
-            vol.Required("fingerprint",default=defaults.get("fingerprint","")):str,
+            vol.Required("username",default="admin"):str,
             vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required("fingerprint",default=defaults.get("fingerprint","")):str,
             vol.Required("isolated",default=False):bool,
         }))
 
