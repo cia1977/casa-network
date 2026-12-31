@@ -12,7 +12,7 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 4. A Casa Network **Beállítás** gombjával csoportonként válaszd ki és mentsd az adatforrásokat. Frissítsd a böngészőt, majd nyisd meg a Casa Network oldalsávot.
 
 
-## Közvetlen KAON CG3006 · 0.4.2
+## Közvetlen KAON CG3006 · 0.4.3
 
 A CG3006 esetén nincs szükség más HACS-tárolóra, előzetes típuskeresésre vagy kézi modellmentésre. A kapcsolat opcionális. A korábbi Synology-kapcsolat beállításait megőrzi.
 
@@ -69,3 +69,7 @@ A Python- és panelteszteken kívül a `python3 tests/direct.py` parancs egy hel
 ### KAON kézi beállítás · 0.3.1
 
 Az Újrakonfigurálás menüben válaszd a **KAON kézi beállítás** pontot, vagy folytasd itt, ha az automatikus keresés elérte a belépőoldalt, de nem talált egyértelmű típust. A KAON és a KAON QuantumWide megnevezés is használható ismeretlen modell esetén. CG3000 vagy CG3006 típust csak ellenőrzött adat alapján adj meg. A cím és megnevezés mentése nem lép be a modembe, és nem indít mérést. A tanúsítványhibát az automatikus kereső továbbra is külön jelzi.
+
+### A CG3006 kommunikáció forrása
+
+A 0.4.3-as verziótól a cg_transport.py a [Magyar Telekom HGW/ONT CG3006 kliens](https://github.com/poli27/Magyar-Telekom-hgw-ont/blob/6cd0a5442c1bfee0ac9b1c2073f0406a2c105f4b/custom_components/telekom_hgw_ont/models/kaon_cg3006/transport.py) átdolgozott változata. © 2026 Bálint Pál / poli27. Az MIT-licenc a fájl elején található. A Casa Network a felhasználó által megadott ujjlenyomatot minden TLS-kapcsolaton ellenőrzi. Az állapotlekérdezéshez nem szükséges másik integráció.

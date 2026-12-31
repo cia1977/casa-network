@@ -70,7 +70,7 @@
     "abort": {
       "already_configured": "Már be van állítva.",
       "reconfigure_successful": "A kapcsolat beállításait mentettük.",
-      "cm_ready": "A HTTPS (443) és a WebSocket (8000) kapcsolata sikeres. Belépés és mentés nem történt. A méréshez nyisd meg újra a CG3006 beállítását, és add meg a jelszót."
+      "cm_ready": "Mindkét tanúsítvány-ellenőrzés és a WebSocket-kapcsolat sikeres. Belépés és mentés nem történt. A méréshez nyisd meg újra a CG3006 beállítását, és add meg a jelszót."
     },
     "error": {
       "address": "Ellenőrizd a helyi IPv4-címet, portot és DNS-nevet.",
@@ -89,10 +89,10 @@
       "cm_model": "A készülék nem igazolta a CG3006 típust.",
       "cm_data": "A DOCSIS-válasz nem értelmezhető vagy a művelet nem érhető el.",
       "cm_tls": "A 443 és 8000 porton azonos, ellenőrzött modemtanúsítvány szükséges.",
-      "cm_https_reply": "A modem HTTPS-oldalával (443) nem sikerült kapcsolatot létesíteni.",
-      "cm_https_timeout": "A modem HTTPS-oldala (443) nem válaszolt időben.",
+      "cm_https_reply": "A modem 443-as portján nem sikerült TLS-kapcsolatot létesíteni.",
+      "cm_https_timeout": "A modem 443-as portján a TLS-kapcsolat időtúllépés miatt leállt.",
       "cm_http_status": "A modem HTTPS-oldala (443) szerverhibát jelzett.",
-      "cm_ws_reply": "A HTTPS (443) válaszolt, a WebSocket-kapcsolat (8000) nem jött létre.",
+      "cm_ws_reply": "A 443-as port elérhető, a 8000-es porton nem sikerült kapcsolódni.",
       "cm_ws_timeout": "A HTTPS (443) válaszolt, a WebSocket (8000) időtúllépés miatt leállt.",
       "cm_handshake": "A 8000-es port válaszolt, de a WebSocket-kézfogás sikertelen volt.",
       "cm_login_reply": "A belépésre nem érkezett értelmezhető válasz.",

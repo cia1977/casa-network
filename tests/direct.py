@@ -87,6 +87,11 @@ async def main():
         return web.json_response({"success":True,"data":payload[k]})
     async def landing(req):
         assert not req.query and "Authorization" not in req.headers and "Cookie" not in req.headers
+        if req.headers.get("Upgrade")=="websocket" and not mode.get("reject_ws"):
+            assert req.headers["Origin"]=="https://10.0.0.1"
+            assert req.headers["Host"]=="10.0.0.1:8000"
+            assert "User-Agent" not in req.headers
+            return await websocket(req)
         return web.Response(text=mode.get("page","<title>KAON CG3006</title>"))
     import json
     from test_casa.cg3006 import Modem, metrics
@@ -117,6 +122,7 @@ async def main():
                       "get_downstream":incoming,"get_upstream":outgoing,
                       "get_status":{"uptime":"1d 2h:3m:4s","temp":"41 degrees of Celsius"}}[params["PT_OWRT_UBUS_METHOD"]]
                 resp=[{}, {}, {"PT_OWRT_UBUS_RESULT":json.dumps(body)}]
+            await ws.ping(b"cg3006")
             await ws.send_json({"id":obj["id"],"result":resp,"jsonrpc":"2.0"})
         return ws
     app=web.Application()
@@ -140,42 +146,56 @@ async def main():
                 mode["page"]="<title>QUANTUMWIDE</title>KAON BROADBAND"
                 await expect(detect("127.0.0.1",pin),"no_model")
                 await expect(detect("127.0.0.1","00"*32),"modem_tls")
+        import socket
+        from test_casa import cg_transport
         def cm():
-            modem=Modem({"host":"10.0.0.1","password":"demo","fingerprint":pin})
-            modem.base=f"https://127.0.0.1:{runner.addresses[0][1]}"
-            modem.socket=modem.base.replace("https:", "wss:")+"/socket"
-            return modem
-        mismatch=cm()
-        mismatch.pin=aiohttp.Fingerprint(bytes(32))
-        await expect(mismatch.sample(),"cm_tls")
-        probe=cm()
-        probe.auth=None
-        assert await probe.sample(check_only=True)=={}
-        await expect(probe.sample(),"cm_auth")
-        probe.socket=probe.base.replace("https:", "wss:")+"/"
-        await expect(probe.sample(check_only=True),"cm_handshake")
-        with patch.object(aiohttp.ClientSession,"ws_connect",side_effect=TimeoutError):
-            await expect(cm().sample(),"cm_ws_timeout")
-        with patch.object(aiohttp.ClientSession,"get",side_effect=OSError):
-            await expect(cm().sample(),"cm_https_reply")
-        with patch.object(aiohttp.ClientWebSocketResponse,"receive_json",side_effect=TimeoutError):
-            await expect(cm().sample(),"cm_login_timeout")
-        assert accesses == ["login"]
-        accesses.clear()
-        assert not accesses
-        sample=await cm().sample()
-        assert sample["ds"]==-1.2 and sample["ds_max"]==3 and sample["snr"]==35
-        assert sample["errors"]==7 and sample["us"]==43 and sample["ds_count"]==2
-        assert sample["modem_uptime"]==93784 and sample["modem_temp"]==41
-        assert "demo" not in str(sample)
-        mode["model"]="CG3000"
-        await expect(cm().sample(),"cm_model")
-        mode["deny"]=True
-        rejected=cm()
-        for _ in range(2):
-            await expect(rejected.sample(),"cm_auth")
-        assert len(accesses)==3
-        print("OK: CG3006 WSS, certificate, model, authentication, DS/US, SNR, counts")
+            return Modem({"host":"10.0.0.1","password":"demo","fingerprint":pin})
+        ports=[]
+        connect=socket.create_connection
+        def loopback(address,timeout):
+            assert address[0]=="10.0.0.1"
+            ports.append(address[1])
+            return connect(("127.0.0.1",runner.addresses[0][1]),timeout)
+        with patch.object(socket,"create_connection",loopback):
+            mismatch=cm()
+            mismatch.pin="00"*32
+            await expect(mismatch.sample(),"cm_tls")
+            assert ports==[443]
+            original_tls=cg_transport.tls_socket
+            for fail_at in (2,3):
+                ports.clear()
+                def changed(host,port,pin):
+                    return original_tls(host,port,"00"*32 if len(ports)+1==fail_at else pin)
+                with patch.object(cg_transport,"tls_socket",changed):
+                    await expect(cm().sample(),"cm_tls")
+                assert len(ports)==fail_at and not accesses
+            ports.clear()
+            probe=cm()
+            probe.auth=None
+            assert await probe.sample(check_only=True)=={}
+            assert ports==[443,8000,8000]
+            await expect(probe.sample(),"cm_auth")
+            mode["reject_ws"]=True
+            await expect(probe.sample(check_only=True),"cm_handshake")
+            del mode["reject_ws"]
+            with patch.object(socket,"create_connection",side_effect=OSError):
+                await expect(cm().sample(),"cm_https_reply")
+            with patch.object(cg_transport.WebSocket,"request",side_effect=TimeoutError):
+                await expect(cm().sample(),"cm_login_timeout")
+            assert not accesses
+            sample=await cm().sample()
+            assert sample["ds"]==-1.2 and sample["ds_max"]==3 and sample["snr"]==35
+            assert sample["errors"]==7 and sample["us"]==43 and sample["ds_count"]==2
+            assert sample["modem_uptime"]==93784 and sample["modem_temp"]==41
+            assert "demo" not in str(sample)
+            mode["model"]="CG3000"
+            await expect(cm().sample(),"cm_model")
+            mode["deny"]=True
+            rejected=cm()
+            for _ in range(2):
+                await expect(rejected.sample(),"cm_auth")
+            assert len(accesses)==3
+            print("OK: CG3006 WSS, certificate, model, authentication, DS/US, SNR, counts")
         def client(name="router.test",pwd="demo"):
             obj=Router(dict(host="10.0.0.1",port=8001,certificate=name,username="test",password=pwd))
             obj.base=f"https://127.0.0.1:{runner.addresses[0][1]}/webapi/"
