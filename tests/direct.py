@@ -154,6 +154,9 @@ async def main():
                     "get_info":{"class":"CG3006","serial":"TESTDATA","mac":"02:00:00:00:11:22"},
                     "get_downstream":incoming,"get_upstream":outgoing}.get(method,{})
         if method=="get_downstream":
+            if mode.get("ds_failures"):
+                mode["ds_failures"]-=1
+                return web.Response(body=b"")
             return web.json_response({"jsonrpc":"2.0","id":q["id"],"result":[0,None,{"result":answer}]})
         return web.json_response({"jsonrpc":"2.0","id":q["id"],"result":[0,answer]})
     app=web.Application()
@@ -245,6 +248,17 @@ async def main():
             assert calls[-1]==("session","destroy") and not instance._sid
             assert "DO_NOT_EXPORT" not in repr(sample_https) and "c"*32 not in repr(sample_https)
             assert set(ports)=={443} and not accesses
+            for failures in (1, 2):
+                calls.clear()
+                mode["ds_failures"]=failures
+                sample=await asyncio.to_thread(instance.poll)
+                assert calls.count(("modem","get_downstream"))==2
+                assert calls.count(("kaonsessionhelper","login"))==1
+                assert sample["upstream_channels"]==1
+                if failures==1:
+                    assert sample["snr_min"]==35
+                else:
+                    assert sample["ds_status"]=="request" and "snr_min" not in sample
             ports.clear()
             print("OK: HTTPS ubus, session lifecycle, Wi-Fi, DOCSIS, TLS pin, rejection, no redirect or WSS")
             real_tls=driver.tls_socket

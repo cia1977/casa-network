@@ -203,6 +203,21 @@ class HTTPSModem(KaonClient):
             raise FormUnavailable("Read-only session required")
         if (path,method) not in _READS or args not in (None,{}):
             raise FormUnavailable("Unsupported operation")
+        if (path, method) == ("modem", "get_downstream"):
+            # Only retry this read, within the existing authenticated session.
+            try:
+                data = self._call(path, method, {})
+            except KaonError as err:
+                if getattr(err, "cg_detail", None) not in {
+                    "cg_timeout_443", "cg_connection_443", "cg_data_empty",
+                    "cg_data_syntax", "cg_data_gzip",
+                } or self._deadline - time.monotonic() < 15:
+                    raise
+            else:
+                if (not isinstance(data, dict) or data.get("channels_data") != []
+                        or self._deadline - time.monotonic() < 15):
+                    return data
+            time.sleep(0.35)
         return self._call(path,method,{})
 
     def _identity(self,require_ready=False):
