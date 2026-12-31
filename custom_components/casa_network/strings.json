@@ -342,7 +342,9 @@
           "kaon": "Identify KAON model",
           "manual_modem": "Manual KAON setup",
           "cg3006": "Direct KAON CG3006 connection",
-          "remove_cm": "Remove CG3006 connection"
+          "remove_cm": "Remove CG3006 connection",
+          "tplink": "TP-Link TL-SG1024DE",
+          "remove_tplink": "Disconnect TP-Link"
         }
       },
       "kaon_pinned": {
@@ -366,6 +368,20 @@
           "fingerprint": "Certificate · SHA-256",
           "isolated": "I verified that this is my KAON CG3006 address."
         }
+      },
+      "tplink": {
+        "title": "TP-Link TL-SG1024DE",
+        "description": "Experimental, read only. The password travels in clear text over HTTP. Use a unique password on a trusted isolated LAN. Home Assistant stores credentials locally.",
+        "data": {
+          "host": "Local IPv4",
+          "username": "Username",
+          "password": "Password",
+          "local_http": "Allow local unencrypted HTTP"
+        }
+      },
+      "remove_tplink": {
+        "title": "Disconnect TP-Link",
+        "description": "Remove stored switch credentials."
       }
     },
     "error": {
@@ -463,7 +479,13 @@
       "cg_not_ready": "The modem is not ready for login. Try later.",
       "cg_blocked": "Login blocked by the modem. Wait until the block expires.",
       "cg_read": "HTTPS login succeeded but the identity request failed.",
-      "cg_identity": "HTTPS login succeeded but device identity could not be verified."
+      "cg_identity": "HTTPS login succeeded but device identity could not be verified.",
+      "tp_host": "Enter private IPv4.",
+      "tp_http": "HTTP consent required.",
+      "tp_auth": "Login rejected.",
+      "tp_busy": "No free sessions.",
+      "tp_format": "Unexpected model or response.",
+      "tp_connection": "Connection failed."
     },
     "abort": {
       "already_configured": "This modem or IP is already configured. Remove the old entry first.",

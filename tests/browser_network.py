@@ -1,0 +1,30 @@
+from pathlib import Path
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE","/usr/bin/chromium"),args=["--no-sandbox"])
+    page=browser.new_page()
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.set_content('<body style="margin:0"><casa-network-panel></casa-network-panel>')
+    page.add_script_tag(path=str(Path(__file__).resolve().parents[1]/'custom_components/casa_network/panel.js'))
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel');
+      const days=Array.from({length:30},(_,i)=>({date:'2026-12-'+String(i+1).padStart(2,'0'),avg:78.5,low:77,high:80,count:5}));
+      p.panel={config:{sources:{}}};
+      p.hass={panels:{'casa-modem':{}},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},callApi:async()=>[],callWS:async q=>q.type==='casa_network/ports'?
+        {ports:Array.from({length:24},(_,i)=>({port:i+1,speed:i%2?1000:100,enabled:true,tx:1,rx:2,tx_bad:0,rx_bad:0})),time:new Date().toISOString(),events:[]}:
+        {entries:[{entry_id:'m',model:'kaon_cg3006',thermal:{limit:80,days},entities:[{domain:'sensor',key:'temperature',entity_id:'sensor.m'}]}]}};
+    }""")
+    page.get_by_text("Kábelmodem",exact=True).click()
+    page.get_by_text("30 nap",exact=True).click(timeout=3000)
+    assert page.locator("svg circle").count()==30
+    page.get_by_text("Switch",exact=True).click()
+    page.locator('[data-port="24"]').click(timeout=3000)
+    assert page.locator('[data-port]').count()==24
+    for width in [390,1440]:
+        page.set_viewport_size(dict(width=width,height=850))
+        assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width
+    assert not errors,errors
+    browser.close()
+    print("OK: 30 day chart, Switch, 24 ports, mobile and desktop")

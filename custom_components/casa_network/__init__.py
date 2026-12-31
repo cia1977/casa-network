@@ -1,5 +1,10 @@
 """Casa Network local, read-only overview."""
 from pathlib import Path
+from datetime import timedelta
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.components import websocket_api
+from homeassistant.core import callback
+from .tplink import Ports
 from . import gateway
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
@@ -46,6 +51,7 @@ async def async_setup_entry(hass, entry):
                 sources.pop(key, None)
     entry.runtime_data = {"sources": sources, "poller": poller, "modem": modem}
     if DOMAIN not in hass.data:
+        websocket_api.async_register_command(hass, ws_ports)
         await hass.http.async_register_static_paths([
             StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
         ])
@@ -63,7 +69,24 @@ async def async_setup_entry(hass, entry):
             await poller.router.close()
         frontend.async_remove_panel(hass, PATH)
         raise
+    if entry.data.get("tplink"):
+        ports = Ports(entry.data["tplink"])
+        entry.runtime_data["tplink"] = ports
+        entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=120)))
+        hass.async_create_task(ports.refresh())
     return True
+
+
+@websocket_api.websocket_command({"type":"casa_network/ports"})
+@websocket_api.require_admin
+@callback
+def ws_ports(hass,connection,msg):
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        runtime=getattr(entry,"runtime_data",None)
+        if isinstance(runtime,dict) and runtime.get("tplink") and entry.data.get("tplink"):
+            connection.send_result(msg["id"],runtime["tplink"].snapshot)
+            return
+    connection.send_result(msg["id"],{})
 
 
 async def async_unload_entry(hass, entry):

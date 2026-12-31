@@ -27,6 +27,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as err:
         record(hass,entry,"setup",classify(err));raise
     record(hass,entry,"setup","success" if result else "not_applied")
+    if result and model=="kaon_cg3006":
+        try:
+            thermal = await hass.async_add_executor_job(import_module, f"{__package__}.thermal")
+            await thermal.start(hass, entry)
+        except Exception:
+            _LOGGER.warning("CG3006 temperature monitor unavailable")
     if result:
         try:
             dashboard=await hass.async_add_executor_job(import_module,f"{__package__}.dashboard")
@@ -37,9 +43,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant,entry: ConfigEntry) -> bool:
+    heat = getattr(getattr(entry,"runtime_data",None),"casa_heat",None)
     selected=await hass.async_add_executor_job(adapter,entry_model(entry))
     result=await selected.async_unload_entry(hass,entry)
     if result:
+        if heat:
+            try:
+                await heat.store.async_save(heat.dump())
+            except Exception:
+                _LOGGER.warning("Temperature history save failed")
         try:
             dashboard=await hass.async_add_executor_job(import_module,f"{__package__}.dashboard")
             dashboard.async_remove_entry(hass,entry)
@@ -50,6 +62,9 @@ async def async_unload_entry(hass: HomeAssistant,entry: ConfigEntry) -> bool:
 
 async def async_remove_entry(hass: HomeAssistant,entry: ConfigEntry) -> None:
     clear(hass,entry)
+    if entry.data.get("modem_model")=="kaon_cg3006":
+        thermal = await hass.async_add_executor_job(import_module, f"{__package__}.thermal")
+        await thermal.storage(hass,entry.entry_id).async_remove()
     if entry.unique_id:
         try:
             fault_report=await hass.async_add_executor_job(import_module,f"{__package__}.fault_report")

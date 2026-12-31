@@ -342,7 +342,9 @@
           "kaon": "KAON típusfelismerés",
           "manual_modem": "KAON kézi beállítás",
           "cg3006": "Közvetlen KAON CG3006-kapcsolat",
-          "remove_cm": "CG3006-kapcsolat törlése"
+          "remove_cm": "CG3006-kapcsolat törlése",
+          "tplink": "TP-Link TL-SG1024DE",
+          "remove_tplink": "TP-Link leválasztása"
         }
       },
       "kaon_pinned": {
@@ -366,6 +368,20 @@
           "fingerprint": "Tanúsítvány · SHA-256",
           "isolated": "Ellenőriztem, hogy ez a KAON CG3006 helyi címe."
         }
+      },
+      "tplink": {
+        "title": "TP-Link TL-SG1024DE",
+        "description": "Kísérleti, csak olvasás. A switch a jelszót titkosítatlan HTTP-n kapja. Csak megbízható, elkülönített helyi hálózaton, egyedi jelszóval használd. A Home Assistant helyben menti a hozzáférést.",
+        "data": {
+          "host": "Helyi IPv4-cím",
+          "username": "Felhasználónév",
+          "password": "Jelszó",
+          "local_http": "Engedélyezem a helyi, titkosítatlan HTTP-kapcsolatot"
+        }
+      },
+      "remove_tplink": {
+        "title": "TP-Link leválasztása",
+        "description": "A Casa törli a switch mentett hozzáférését."
       }
     },
     "error": {
@@ -463,7 +479,13 @@
       "cg_not_ready": "A modem még nem áll készen a bejelentkezésre. Próbáld később.",
       "cg_blocked": "A modem letiltotta a bejelentkezést. Várj a tiltás feloldásáig.",
       "cg_read": "A HTTPS-belépés sikerült, a modemazonosító lekérése nem.",
-      "cg_identity": "A HTTPS-belépés sikerült, a modem típusa vagy azonosítója nem igazolható."
+      "cg_identity": "A HTTPS-belépés sikerült, a modem típusa vagy azonosítója nem igazolható.",
+      "tp_host": "Helyi IPv4-címet adj meg.",
+      "tp_http": "A csatlakozáshoz engedélyezd a HTTP-t.",
+      "tp_auth": "A switch elutasította a belépést.",
+      "tp_busy": "Nincs szabad munkamenet. Jelentkezz ki a switch felületéről.",
+      "tp_format": "A modell vagy a 24 portos válasz nem azonosítható.",
+      "tp_connection": "A switch nem érhető el."
     },
     "abort": {
       "already_configured": "Ez a modem vagy IP-cím már szerepel egy integrációban. Előbb távolítsd el a régi integráció bejegyzését.",

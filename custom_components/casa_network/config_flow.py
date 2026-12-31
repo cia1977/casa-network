@@ -41,13 +41,42 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_overview_settings(self, user_input=None):
         entry = self._get_reconfigure_entry()
         if user_input is None:
-            choices = ["direct"]
+            choices = ["direct","tplink"]
+            if "tplink" in entry.data:
+                choices.append("remove_tplink")
             if "cg3006" in entry.data:
                 choices.extend(["cg3006","remove_cm"])
             else:
                 choices.extend(["kaon", "manual_modem"])
             return self.async_show_menu(step_id="overview_settings", menu_options=choices + ["disconnect"])
         return await self.async_step_direct(user_input)
+
+    async def async_step_tplink(self,user_input=None):
+        from .tplink import read_ports, SwitchError
+        entry=self._get_reconfigure_entry()
+        saved=entry.data.get("tplink",{})
+        errors={}
+        if user_input is not None:
+            try:
+                await read_ports(user_input)
+            except SwitchError as err:
+                errors["base"]=str(err)
+            else:
+                return self.async_update_reload_and_abort(entry,data_updates={"tplink":dict(user_input)})
+        return self.async_show_form(step_id="tplink",errors=errors,data_schema=vol.Schema({
+            vol.Required("host",default=saved.get("host","")):str,
+            vol.Required("username",default=saved.get("username","admin")):vol.All(str,vol.Length(min=1)),
+            vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required("local_http",default=False):bool,
+        }))
+
+    async def async_step_remove_tplink(self,user_input=None):
+        entry=self._get_reconfigure_entry()
+        if user_input is None:
+            return self.async_show_form(step_id="remove_tplink",data_schema=vol.Schema({}))
+        data=dict(entry.data)
+        data.pop("tplink",None)
+        return self.async_update_reload_and_abort(entry,data=data)
 
     async def async_step_cg3006(self, user_input=None):
         entry = self._get_reconfigure_entry()

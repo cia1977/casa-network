@@ -21,7 +21,7 @@ from .dashboard_data import describe_entity,channel_rows,interfaces,measurements
 _LOGGER=logging.getLogger(__name__)
 _KEY=f"{DOMAIN}.sidebar"
 _PATHS=("casa-modem","casa-modem-modems","casa-modem-monitor")
-_ASSET="/casa_network_assets/panel-0.6.8.js"
+_ASSET="/casa_network_assets/panel-0.7.0.js"
 
 @dataclass
 class PanelState:
@@ -49,6 +49,7 @@ async def async_add_entry(hass,entry):
             state.assets=True
         if not state.websocket:
             websocket_api.async_register_command(hass,ws_snapshot)
+            websocket_api.async_register_command(hass,ws_heat)
             websocket_api.async_register_command(hass,ws_primary_wifi)
             websocket_api.async_register_command(hass,ws_support_export)
             websocket_api.async_register_command(hass,ws_fault_report)
@@ -61,7 +62,7 @@ async def async_add_entry(hass,entry):
                 await panel_custom.async_register_panel(hass,frontend_url_path=path,
                     webcomponent_name="casa-modem-panel",sidebar_title="Casa Modem",
                     sidebar_icon="mdi:router-network",module_url=_ASSET,require_admin=True,
-                    config={"version":"0.6.8"})
+                    config={"version":"0.7.0"})
             except ValueError:
                 # Another integration may register the same route during startup.
                 continue
@@ -100,6 +101,11 @@ def build_snapshot(hass):
         raw=coord.data or {}
         pending=bool(entry.options.get("factory_reset_pending"))
         age=freshness(coord,raw,pending)
+        heat = getattr(coord,"casa_heat",None)
+        thermal = None
+        if heat:
+            from homeassistant.util import dt
+            thermal = heat.snapshot(dt.now().date())
         items=[]
         for entity in er.async_entries_for_config_entry(registry,entry.entry_id):
             item=describe_entity(entity,entry,hass.states.get(entity.entity_id))
@@ -128,7 +134,7 @@ def build_snapshot(hass):
                            if e.platform==DOMAIN and e.device_id and e.config_entry_id==entry.entry_id})
         output.append({"entry_id":entry.entry_id,"title":entry.title,"model":model,"model_name":MODELS[model],
           "device_id":device_ids[0] if len(device_ids)==1 else None,
-          "pending":pending,"freshness":age,
+          "pending":pending,"freshness":age,"thermal":thermal,
           "primary_wifi":_primary_states(entry, coord) if model=="kaon_cg3006" and entry.data.get("cg_https") else None,
           "ds_reason":raw.get("ds_reason") if model=="kaon_cg3006" and raw.get("ds_status")=="request" else None,
           "ds_status":raw.get("ds_status") if model=="kaon_cg3006" and raw.get("ds_status") in ("request","format","empty","unlocked") else None,
@@ -136,7 +142,7 @@ def build_snapshot(hass):
           "measurements":measurements(raw),"events":documents_log(raw),
           "nat_rules":nat_rules(raw) if model!="sagemcom_fast3896" or ((raw.get("network") or {}).get("mode")=="router" and (raw.get("network") or {}).get("bridge_mode")=="OFF") else None,
           "clients":client_snapshot(raw,model,age,pending)})
-    return {"entries":output,"version":"0.6.8"}
+    return {"entries":output,"version":"0.7.0"}
 
 @websocket_api.websocket_command({"type":f"{DOMAIN}/dashboard"})
 @websocket_api.require_admin
@@ -254,3 +260,28 @@ async def ws_primary_wifi(hass, connection, msg):
         connection.send_result(msg["id"], {"enabled":wanted})
     finally:
         state.wifi_busy.discard(key)
+
+@websocket_api.websocket_command({"type":f"{DOMAIN}/heat", "entry_id":str, "limit":int})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_heat(hass, connection, msg):
+    key, limit = msg["entry_id"], msg["limit"]
+    state = _state(hass)
+    entry = next((e for e in hass.config_entries.async_entries(DOMAIN)
+                  if e.entry_id == key and key in state.entries
+                  and e.data.get("modem_model")=="kaon_cg3006"), None)
+    heat = getattr(getattr(entry,"runtime_data",None),"casa_heat",None)
+    if heat is None or type(limit) is not int or not 0 <= limit <= 150:
+        connection.send_error(msg["id"], "invalid_input", "Invalid temperature setting")
+        return
+    async with state.lock:
+        old = heat.limit, heat.active
+        if limit != heat.limit:
+            heat.limit, heat.active = limit, False
+        try:
+            await heat.store.async_save(heat.dump())
+        except Exception:
+            heat.limit, heat.active = old
+            connection.send_error(msg["id"], "save_failed", "Temperature setting unavailable")
+            return
+    connection.send_result(msg["id"], {"limit":limit})

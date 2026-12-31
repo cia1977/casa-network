@@ -86,3 +86,7 @@ Az Újrakonfigurálás menüben válaszd a **KAON kézi beállítás** pontot, v
 ### A CG3006 kommunikáció forrása
 
 A 0.4.3-as verziótól a cg_transport.py a [Magyar Telekom HGW/ONT CG3006 kliens](https://github.com/poli27/Magyar-Telekom-hgw-ont/blob/6cd0a5442c1bfee0ac9b1c2073f0406a2c105f4b/custom_components/telekom_hgw_ont/models/kaon_cg3006/transport.py) átdolgozott változata. © 2026 Bálint Pál / poli27. Az MIT-licenc a fájl elején található. A Casa Network a felhasználó által megadott ujjlenyomatot minden TLS-kapcsolaton ellenőrzi. Az állapotlekérdezéshez nem szükséges másik integráció.
+
+## Switch és hőmérséklet
+
+A [0.7.0 beállítási útmutatója](notes/v0.7.0.md) tartalmazza a TL-SG1024DE helyi HTTP-kapcsolatának feltételeit és a CG3006 hőmérsékleti értesítés beállítását. A TP-Link protokoll ellenőrzéséhez használt nyilvános projektek a [ha-tplink-monitor](https://github.com/bairnhard/ha-tplink-monitor) és az [essstat](https://github.com/psmode/essstat). Egyik telepítésére sincs szükség.
