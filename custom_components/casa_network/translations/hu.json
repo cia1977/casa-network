@@ -426,7 +426,10 @@
       "cg_admin_required": "A CG3006 kapcsolat az admin felhasználónevet támogatja.",
       "cg_http_status": "A /ubus végpont nem adott HTTP 200 választ.",
       "cg_json": "A /ubus válasza eltér a várt JSON-RPC formátumtól.",
-      "cg_session": "A modem nem adott szabványos ubus munkamenetet. A firmware eltérő bejelentkezést használhat.",
+      "cg_session": "A modem nem adott érvényes KAON-munkamenetet.",
+      "cg_encoding": "A jelszó a modem webes felületén nem támogatott karaktert tartalmaz.",
+      "cg_not_ready": "A modem még nem áll készen a bejelentkezésre. Próbáld később.",
+      "cg_blocked": "A modem letiltotta a bejelentkezést. Várj a tiltás feloldásáig.",
       "cg_read": "A HTTPS-belépés sikerült, a modemazonosító lekérése nem.",
       "cg_identity": "A HTTPS-belépés sikerült, a modem típusa vagy azonosítója nem igazolható."
     },
@@ -458,7 +461,10 @@
       "cg_connection_8000": "CG3006 · 8000 · A kapcsolat megszakadt vagy nem jött létre.",
       "cg_http_status": "A /ubus végpont nem adott HTTP 200 választ.",
       "cg_json": "A /ubus válasza eltér a várt JSON-RPC formátumtól.",
-      "cg_session": "A modem nem adott szabványos ubus munkamenetet. A firmware eltérő bejelentkezést használhat.",
+      "cg_session": "A modem nem adott érvényes KAON-munkamenetet.",
+      "cg_encoding": "A jelszó a modem webes felületén nem támogatott karaktert tartalmaz.",
+      "cg_not_ready": "A modem még nem áll készen a bejelentkezésre. Próbáld később.",
+      "cg_blocked": "A modem letiltotta a bejelentkezést. Várj a tiltás feloldásáig.",
       "cg_read": "A HTTPS-belépés sikerült, a modemazonosító lekérése nem.",
       "cg_identity": "A HTTPS-belépés sikerült, a modem típusa vagy azonosítója nem igazolható."
     },

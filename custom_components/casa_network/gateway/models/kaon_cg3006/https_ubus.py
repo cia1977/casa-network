@@ -1,4 +1,5 @@
 """Opt-in CG3006 HTTPS JSON-RPC telemetry. No WebSocket or write fallback."""
+from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
 import json
 import re
@@ -15,6 +16,8 @@ _READS = {
     ("network.device","status"), ("webdevice.dhcp","get_devices"),
 }
 _ANON = "0"*32
+_READY = ("kaonsessionhelper", "ready")
+_LOGIN = ("kaonsessionhelper", "login")
 
 
 def failure(detail, kind=KaonError):
@@ -41,10 +44,11 @@ class HTTPSModem(KaonClient):
     def _call(self, group, method, args):
         if time.monotonic() > self._deadline:
             raise failure("cg_timeout_443")
-        self._id += 1
-        login = (group,method)==("session","login")
+        login = (group, method) == _LOGIN
+        helper = login or (group, method) == _READY
+        self._id = 1 if helper else self._id + 1
         message = {"id":self._id,"jsonrpc":"2.0","method":"call",
-                   "params":[_ANON if login else self._sid,group,method,args]}
+                   "params":[_ANON if helper else self._sid,group,method,args]}
         if self._conn is None:
             self._conn = PinnedConnection(self.host,self.fingerprint)
         try:
@@ -79,12 +83,25 @@ class HTTPSModem(KaonClient):
         if not isinstance(reply,dict) or reply.get("id")!=self._id or reply.get("jsonrpc")!="2.0":
             raise failure("cg_json")
         result = reply.get("result")
+        if helper:
+            reason = "cg_session" if login else "cg_not_ready"
+            if reply.get("error"):
+                raise failure(reason)
+            if isinstance(result, list):
+                if result and type(result[0]) is int and result[0] != 0:
+                    if login and result[0] == 6:
+                        raise AuthenticationError("Login rejected")
+                    raise failure(reason)
+                result = next((v for v in result if isinstance(v, dict)), None)
+            if isinstance(result, dict):
+                result = result.get("result", result)
+            if not isinstance(result, dict):
+                raise failure(reason)
+            return result
         if reply.get("error") or not isinstance(result,list) or not result or type(result[0]) is not int:
-            raise failure("cg_session" if login else "cg_read")
+            raise failure("cg_read")
         if result[0]!=0:
-            if login and result[0]==6:
-                raise AuthenticationError("Login rejected")
-            raise failure("cg_session" if login else "cg_read")
+            raise failure("cg_read")
         return result[1] if len(result)>1 else {}
 
     def _drop(self):
@@ -96,8 +113,22 @@ class HTTPSModem(KaonClient):
         self.close()
         self._deadline = time.monotonic()+45
         try:
-            data = self._call("session","login",{"username":self.user,"password":self._password})
-            sid = data.get("ubus_rpc_session") if isinstance(data,dict) else None
+            # The GUI hashes one byte per character and rejects code points >255.
+            try:
+                digest = sha256(self._password.encode("latin-1")).hexdigest()
+            except UnicodeEncodeError:
+                raise failure("cg_encoding") from None
+            if self._call(*_READY, {}).get("status") != "good":
+                raise failure("cg_not_ready")
+            data = self._call(*_LOGIN, {"username": self.user, "password": digest})
+            status = data.get("status")
+            if status == "block":
+                raise failure("cg_blocked")
+            if status != "success":
+                if isinstance(status, str) and status:
+                    raise AuthenticationError("Login rejected")
+                raise failure("cg_session")
+            sid = data.get("session")
             if not isinstance(sid,str) or not re.fullmatch("[0-9a-fA-F]{32}",sid) or sid==_ANON:
                 raise failure("cg_session")
             self._sid = sid

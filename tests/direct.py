@@ -131,14 +131,20 @@ async def main():
         assert q["method"]=="call" and q["jsonrpc"]=="2.0"
         sid,obj,method,args=q["params"]
         calls.append((obj,method))
-        assert sid==("0"*32 if method=="login" else "c"*32)
+        assert sid==("0"*32 if method in ("ready","login") else "c"*32)
+        if method=="ready":
+            assert obj=="kaonsessionhelper" and not args and q["id"]==1
+            return web.json_response({"jsonrpc":"2.0","id":1,"result":{"status":"busy" if mode.get("busy") else "good"}})
         if method=="login":
-            assert args=={"username":"admin","password":"demo"}
+            assert q["id"]==1
+            assert obj=="kaonsessionhelper"
+            assert args=={"username":"admin","password":"2a97516c354b68848cdbd8f54a226a0a55b21ed138e207ad6c5cbb9c00aa5aea"}
             if mode.get("reject"):
                 return web.json_response({"id":q["id"],"result":[6],"jsonrpc":"2.0"})
             if mode.get("redirect"):
                 raise web.HTTPFound("/")
-            answer={"ubus_rpc_session":"c"*32}
+            answer={"result":{"status":"block" if mode.get("blocked") else "success",
+                              "session":"0"*32 if mode.get("invalid") else "c"*32}}
         elif obj=="uci":
             section=args["section"]
             assert args=={"config":"wireless","section":section,"type":"wifi-iface"}
@@ -196,13 +202,18 @@ async def main():
                 assert not calls
             else:
                 raise AssertionError("Certificate mismatch ignored")
-            for flag,err in (("reject",api.AuthenticationError),("redirect",api.KaonError)):
+            for flag,err in (("reject",api.AuthenticationError),("redirect",api.KaonError),("busy",api.KaonError),("blocked",api.KaonError),("invalid",api.KaonError)):
                 mode[flag]=True
                 calls.clear()
                 try:
                     await asyncio.to_thread(modem_https().poll)
-                except err:
-                    assert calls==[("session","login")]
+                except err as exc:
+                    expected=[("kaonsessionhelper","ready")]
+                    if flag!="busy":
+                        expected.append(("kaonsessionhelper","login"))
+                    assert calls==expected
+                    if flag in ("busy","blocked","invalid"):
+                        assert exc.cg_detail=={"busy":"cg_not_ready","blocked":"cg_blocked","invalid":"cg_session"}[flag]
                 else:
                     raise AssertionError(flag)
                 del mode[flag]

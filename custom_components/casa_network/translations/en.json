@@ -426,7 +426,10 @@
       "cg_admin_required": "This CG3006 connection supports the admin username.",
       "cg_http_status": "The /ubus endpoint did not return HTTP 200.",
       "cg_json": "Unexpected JSON-RPC response.",
-      "cg_session": "No standard ubus session returned. Firmware may use a different login.",
+      "cg_session": "No valid KAON session returned.",
+      "cg_encoding": "Password contains a character unsupported by the modem web interface.",
+      "cg_not_ready": "The modem is not ready for login. Try later.",
+      "cg_blocked": "Login blocked by the modem. Wait until the block expires.",
       "cg_read": "HTTPS login succeeded but the identity request failed.",
       "cg_identity": "HTTPS login succeeded but device identity could not be verified."
     },
@@ -458,7 +461,10 @@
       "cg_connection_8000": "CG3006 · 8000 · Connection failed or closed.",
       "cg_http_status": "The /ubus endpoint did not return HTTP 200.",
       "cg_json": "Unexpected JSON-RPC response.",
-      "cg_session": "No standard ubus session returned. Firmware may use a different login.",
+      "cg_session": "No valid KAON session returned.",
+      "cg_encoding": "Password contains a character unsupported by the modem web interface.",
+      "cg_not_ready": "The modem is not ready for login. Try later.",
+      "cg_blocked": "Login blocked by the modem. Wait until the block expires.",
       "cg_read": "HTTPS login succeeded but the identity request failed.",
       "cg_identity": "HTTPS login succeeded but device identity could not be verified."
     },

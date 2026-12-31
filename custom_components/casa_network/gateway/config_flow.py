@@ -74,7 +74,7 @@ async def _entry_login(hass,entry,host,user,password,trust):
 
 def _error(err):
     detail=getattr(err,"cg_detail",None)
-    if detail in ("cg_upgrade","cg_login_timeout","cg_http_status","cg_json","cg_session","cg_read","cg_identity") or detail in {
+    if detail in ("cg_upgrade","cg_login_timeout","cg_http_status","cg_json","cg_encoding","cg_not_ready","cg_blocked","cg_session","cg_read","cg_identity") or detail in {
         f"cg_{reason}_{port}" for reason in ("timeout","tls","refused","connection","pin") for port in (443,8000)
     }:
         return detail
