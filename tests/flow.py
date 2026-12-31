@@ -1,6 +1,7 @@
 # Flow stubs adapted from poli27 v0.1.5 (MIT), see custom_components/casa_network/gateway/LICENSE.
 """Offline regression for unified entry point and binding; no network or running HA."""
 import asyncio
+import json
 import importlib
 from pathlib import Path
 import sys
@@ -41,7 +42,7 @@ class Flow:
     def async_update_and_abort(self,entry,**kwargs):return {"type":"update",**kwargs}
 class Selector:
     def __init__(self,*args,**kwargs):pass
-module("voluptuous",Required=Field,Optional=Field,Schema=Schema,In=lambda x:x)
+module("voluptuous",Required=Field,Optional=Field,Schema=Schema,In=lambda x:x,All=lambda *a:a,Range=dict,Length=dict,Coerce=lambda x:x)
 module("homeassistant")
 module("homeassistant.config_entries",ConfigFlow=Flow,ConfigFlowResult=dict,OptionsFlow=Flow,ConfigEntry=object)
 module("homeassistant.const",CONF_HOST="host",CONF_USERNAME="username",CONF_PASSWORD="password")
@@ -66,6 +67,15 @@ from types import SimpleNamespace as Obj
 async def check():
     entries=[]
     f=CasaFlow()
+    root=ROOT/"custom_components/casa_network"
+    for filename in ("strings.json","translations/hu.json","translations/en.json"):
+        steps=json.loads((root/filename).read_text())["config"]["step"]
+        for key,desc in steps.items():
+            for step in (key,*desc.get("menu_options",{})):
+                assert callable(getattr(f,"async_step_"+step,None)), (filename,step)
+    empty=await f.async_step_discovery_results()
+    assert empty["step_id"]=="discovery_empty"
+    assert empty==await f.async_step_discovery_empty()
     f.hass=Obj(config_entries=Obj(async_entries=lambda domain=None:entries))
     assert len(reg.MODELS)==9
     for model in reg.MODELS:
@@ -75,12 +85,20 @@ async def check():
     overview=Obj(data={"srm":{}},unique_id="casa_network",entry_id='overview',domain='casa_network')
     entries.append(overview)
     f._entry=overview
-    assert (await f.async_step_reconfigure())['step_id']=='overview_settings'
+    async def check_menu():
+        menu=await f.async_step_reconfigure()
+        assert menu['step_id']=='overview_settings'
+        assert menu==await f.async_step_overview_settings()
+        for option in menu["menu_options"]:
+            result=await getattr(f,"async_step_"+option)()
+            assert result["step_id"]==option and result["type"]=="form"
+    await check_menu()
     assert isinstance(f.async_get_options_flow(overview),Sources)
     menu=await f.async_step_user()
     assert 'overview' not in menu['menu_options'] and 'manual' in menu['menu_options']
     assert (await f.async_step_manual())['step_id']=='manual'
     overview.data['cg3006']={'host':'10.0.0.2'}
+    await check_menu()
     assert _duplicates(f.hass,'10.0.0.2')
     f._entry=Obj(data={'modem_model':'kaon_cg3006','host':'10.0.0.3','username':'admin'})
     assert (await f.async_step_reconfigure())['step_id']=='reconfigure'

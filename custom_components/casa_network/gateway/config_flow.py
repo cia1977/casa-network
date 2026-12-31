@@ -109,7 +109,7 @@ class TelekomConfigFlow:
         self._discovered=await discover(self.hass,excluded)
         if not self._discovered:
             initial_failure("discovery","no_match")
-            return self.async_show_menu(step_id="discovery_empty",menu_options=["manual","search","full_search","reachability"])
+            return await self.async_step_discovery_empty()
         return await self.async_step_discovery_results()
 
     async def async_step_full_search(self,user_input=None):
@@ -277,9 +277,13 @@ class TelekomConfigFlow:
     async_step_reachability_busy=async_step_reachability_result
     async_step_reachability_unknown=async_step_reachability_result
 
+    async def async_step_discovery_empty(self, user_input=None):
+        return self.async_show_menu(step_id="discovery_empty",
+                                    menu_options=["manual","search","full_search","reachability"])
+
     async def async_step_discovery_results(self,user_input=None):
         if not self._discovered:
-            return self.async_show_menu(step_id="discovery_empty",menu_options=["manual","search","full_search","reachability"])
+            return await self.async_step_discovery_empty()
         errors={}
         if user_input is not None:
             host=user_input.get("discovery_host")

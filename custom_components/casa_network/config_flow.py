@@ -36,6 +36,10 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         if "modem_model" in entry.data:
             return await super().async_step_reconfigure(user_input)
+        return await self.async_step_overview_settings(user_input)
+
+    async def async_step_overview_settings(self, user_input=None):
+        entry = self._get_reconfigure_entry()
         if user_input is None:
             choices = ["direct"]
             if "cg3006" in entry.data:
