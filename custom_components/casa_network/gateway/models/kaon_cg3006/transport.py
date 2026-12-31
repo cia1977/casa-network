@@ -3,7 +3,11 @@ from __future__ import annotations
 import base64,hashlib,hmac,ipaddress,json,os,socket,ssl,struct
 MAX_BODY=2_500_000
 NETWORKS=tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
-class TransportError(Exception):pass
+class TransportError(Exception):
+    def __init__(self, message, reason="connection", detail=None):
+        super().__init__(message)
+        self.support_reason = reason
+        self.cg_detail = detail
 
 def private_ipv4(host):
     try:return any(ipaddress.IPv4Address(host) in n for n in NETWORKS)
@@ -21,20 +25,28 @@ def tls_socket(host,port,pin=None):
         tls=context().wrap_socket(sock,server_hostname=host)
         fingerprint=hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()
         if pin is not None and not hmac.compare_digest(fingerprint,pin):
-            raise TransportError("Certificate mismatch")
+            raise TransportError("Certificate mismatch", "certificate_changed", f"cg_pin_{port}")
         tls.settimeout(35)
         return tls,fingerprint
-    except (OSError,ValueError,TransportError):
+    except (OSError,ValueError,TransportError) as err:
         if tls:tls.close()
         elif sock:sock.close()
-        raise TransportError("Unable to establish verified TLS") from None
+        if isinstance(err, TransportError):
+            raise
+        if isinstance(err, TimeoutError):
+            reason="timeout"
+        elif isinstance(err, ssl.SSLError):
+            reason="tls"
+        elif isinstance(err, ConnectionRefusedError):
+            reason="refused"
+        else:
+            reason="connection"
+        raise TransportError("TLS connection failed", reason, f"cg_{reason}_{port}") from None
 
 def discover(host):
     one,a=tls_socket(host,443)
     one.close()
-    two,b=tls_socket(host,8000,a)
-    two.close()
-    if not hmac.compare_digest(a,b):raise TransportError("Interfaces have different certificates")
+    # Verify the second certificate on the actual WSS socket before sending HTTP.
     return a
 
 class WebSocket:
@@ -61,9 +73,11 @@ class WebSocket:
             accept=base64.b64encode(hashlib.sha1((key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()).decode()
             if not hmac.compare_digest(hdr.get("sec-websocket-accept",""),accept) or hdr.get("upgrade","").lower()!="websocket" or "upgrade" not in [v.strip() for v in hdr.get("connection","").lower().split(",")] or "sec-websocket-extensions" in hdr:
                 raise TransportError("Invalid WebSocket upgrade")
-        except (OSError,ValueError,TransportError):
+        except (OSError,ValueError,TransportError) as err:
             self.close()
-            raise TransportError("WebSocket handshake failed") from None
+            if isinstance(err, TransportError) and err.cg_detail:
+                raise
+            raise TransportError("WebSocket handshake failed","connection","cg_upgrade") from None
 
     def _line(self):
         raw=self.reader.readline(8193)
@@ -108,6 +122,8 @@ class WebSocket:
                     if fin:return json.loads(bytes(result).decode("utf-8"))
                 else:raise TransportError("Unexpected frame")
             raise TransportError("Too many WebSocket frames")
+        except TimeoutError:
+            raise TransportError("Reply timed out","timeout") from None
         except (OSError,ValueError,UnicodeError,TransportError):
             raise TransportError("WebSocket exchange failed") from None
 

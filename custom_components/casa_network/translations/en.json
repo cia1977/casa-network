@@ -9,7 +9,8 @@
           "manual": "Casa Modem · Enter IP address",
           "full_search": "Full local network search",
           "reachability": "Check modem reachability",
-          "overview": "Casa Network · Overview and Synology"
+          "overview": "Casa Network · Overview and Synology",
+          "kaon_pinned": "KAON CG3006 · Sign in with SHA-256 fingerprint"
         }
       },
       "reauth_confirm": {
@@ -342,6 +343,16 @@
           "cg3006": "Direct KAON CG3006 connection",
           "remove_cm": "Remove CG3006 connection"
         }
+      },
+      "kaon_pinned": {
+        "title": "KAON CG3006 · Sign in with SHA-256 fingerprint",
+        "description": "Enter the modem admin password and its independently verified certificate SHA-256 fingerprint. Colons are allowed. Both ports are checked before login.",
+        "data": {
+          "host": "Modem local IPv4",
+          "fingerprint": "SHA-256",
+          "password": "Modem password (admin)",
+          "isolated": "I verified that this is my KAON CG3006 address."
+        }
       }
     },
     "error": {
@@ -384,7 +395,21 @@
       "cm_login_reply": "No readable login reply.",
       "cm_login_timeout": "Login timed out.",
       "cm_read_timeout": "Reading modem data timed out.",
-      "cm_read_reply": "Connection lost during telemetry read."
+      "cm_read_reply": "Connection lost during telemetry read.",
+      "cg_address": "Enter a local IPv4 address.",
+      "cg_pin_format": "Enter 64 hexadecimal digits.",
+      "cg_upgrade": "TLS succeeded on port 8000 but WebSocket upgrade failed.",
+      "cg_login_timeout": "Both certificates match. Login timed out after 35 seconds.",
+      "cg_pin_443": "CG3006 · 443 · Certificate mismatch. Login stopped.",
+      "cg_timeout_443": "CG3006 · 443 · Connection timed out.",
+      "cg_refused_443": "CG3006 · 443 · Connection refused.",
+      "cg_tls_443": "CG3006 · 443 · TLS handshake failed.",
+      "cg_connection_443": "CG3006 · 443 · Connection failed or closed.",
+      "cg_pin_8000": "CG3006 · 8000 · Certificate mismatch. Login stopped.",
+      "cg_timeout_8000": "CG3006 · 8000 · Connection timed out.",
+      "cg_refused_8000": "CG3006 · 8000 · Connection refused.",
+      "cg_tls_8000": "CG3006 · 8000 · TLS handshake failed.",
+      "cg_connection_8000": "CG3006 · 8000 · Connection failed or closed."
     },
     "abort": {
       "already_configured": "This modem or IP is already configured. Remove the old entry first.",
@@ -399,7 +424,19 @@
       "connection_unreachable": "The modem is unreachable on this network (HGW-103). Try Check modem reachability with the actual management address; for optical PPPoE passthrough or cable bridge check the router's separate physical WAN management network.",
       "tls_error": "The modem TLS connection or certificate could not be verified (HGW-105). Try Check modem reachability; do not disable certificate verification.",
       "reconfigure_successful": "Connection settings saved.",
-      "cm_ready": "Both certificate checks and the WebSocket connection succeeded. No login or changes made. Reopen CG3006 setup with a password to start monitoring."
+      "cm_ready": "Both certificate checks and the WebSocket connection succeeded. No login or changes made. Reopen CG3006 setup with a password to start monitoring.",
+      "cg_upgrade": "TLS succeeded on port 8000 but WebSocket upgrade failed.",
+      "cg_login_timeout": "Both certificates match. Login timed out after 35 seconds.",
+      "cg_pin_443": "CG3006 · 443 · Certificate mismatch. Login stopped.",
+      "cg_timeout_443": "CG3006 · 443 · Connection timed out.",
+      "cg_refused_443": "CG3006 · 443 · Connection refused.",
+      "cg_tls_443": "CG3006 · 443 · TLS handshake failed.",
+      "cg_connection_443": "CG3006 · 443 · Connection failed or closed.",
+      "cg_pin_8000": "CG3006 · 8000 · Certificate mismatch. Login stopped.",
+      "cg_timeout_8000": "CG3006 · 8000 · Connection timed out.",
+      "cg_refused_8000": "CG3006 · 8000 · Connection refused.",
+      "cg_tls_8000": "CG3006 · 8000 · TLS handshake failed.",
+      "cg_connection_8000": "CG3006 · 8000 · Connection failed or closed."
     },
     "progress": {
       "full_scanning": "Searching the chosen local subnet for modems, up to 60 seconds…"

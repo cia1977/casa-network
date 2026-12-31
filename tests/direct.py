@@ -157,6 +157,36 @@ async def main():
             ports.append(address[1])
             return connect(("127.0.0.1",runner.addresses[0][1]),timeout)
         with patch.object(socket,"create_connection",loopback):
+            from importlib import import_module
+            module=types.ModuleType("gateway_kaon")
+            module.__path__=[str(Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/models/kaon_cg3006")]
+            sys.modules["gateway_kaon"]=module
+            api=import_module("gateway_kaon.api")
+            driver=import_module("gateway_kaon.transport")
+            real_tls=driver.tls_socket
+            for port_to_fail in (443,8000):
+                def alternate(host,port,expected=None):
+                    sock,fingerprint=real_tls(host,port,"ab"*32 if port==port_to_fail and port==8000 else expected)
+                    return sock,("ab"*32 if port==port_to_fail else fingerprint)
+                with patch.object(driver,"tls_socket",alternate):
+                    try:
+                        await asyncio.to_thread(api.KaonClient("10.0.0.1","admin","demo",pin)._login)
+                    except api.CertificateError as err:
+                        assert err.cg_detail==f"cg_pin_{port_to_fail}"
+                    else:
+                        raise AssertionError("Certificate mismatch ignored")
+                assert not accesses
+                ports.clear()
+            mode["deny"]=True
+            try:
+                await asyncio.to_thread(api.KaonClient("10.0.0.1","admin","demo",pin)._login)
+            except api.AuthenticationError:
+                assert ports==[443,8000] and accesses==["login"]
+            else:
+                raise AssertionError("Login rejection ignored")
+            del mode["deny"]
+            ports.clear()
+            accesses.clear()
             mismatch=cm()
             mismatch.pin="00"*32
             await expect(mismatch.sample(),"cm_tls")

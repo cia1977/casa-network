@@ -132,6 +132,8 @@ def _sync_bind(model, host, user, password, trust):
     except Exception as err:
         # Preserve only a controlled reason; no native message or response.
         safe=BindingError("Native modem interface unavailable or identity mismatch");safe.support_reason=classify(err)
+        if model=="kaon_cg3006":
+            safe.cg_detail=getattr(err,"cg_detail",None)
         raise safe from None
     finally:
         if client is not None:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
@@ -11,7 +12,7 @@ from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .registry import DOMAIN, MODELS, CONF_MODEL, SRP, HTTP, CABLE_KAON, OPTIONS, adapter, entry_model
-from .probe import probe, private_ipv4, first_use_pin, discover_pin, ProbeError, PinChanged
+from .probe import Evidence, probe, private_ipv4, first_use_pin, discover_pin, ProbeError, PinChanged
 from .discovery import discover
 from .full_discovery import available_subnets, full_scan, ScanResult
 from .reachability import check_host, CheckResult
@@ -67,6 +68,11 @@ async def _validated_trust(hass,model,host,pin=None,observed=None):
 
 
 def _error(err):
+    detail=getattr(err,"cg_detail",None)
+    if detail in ("cg_upgrade","cg_login_timeout") or detail in {
+        f"cg_{reason}_{port}" for reason in ("timeout","tls","refused","connection","pin") for port in (443,8000)
+    }:
+        return detail
     if isinstance(err, PinChanged):return "certificate_changed"
     if isinstance(err, InvalidAuth):return "invalid_auth"
     if isinstance(err, WrongModel):return "wrong_model"
@@ -345,6 +351,32 @@ class TelekomConfigFlow:
                 vol.Required(CONF_PASSWORD):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             }),description_placeholders={"host":host,"model":MODELS.get(previous.model,"FGA2233 / FGA2235 (SRP)")},errors=errors)
 
+    async def async_step_kaon_pinned(self, user_input=None):
+        errors={}
+        defaults=user_input or {}
+        if user_input is not None:
+            host=defaults["host"].strip()
+            pin=re.sub(r"[\s:]", "", defaults["fingerprint"]).lower()
+            if not private_ipv4(host):
+                errors["host"]="cg_address"
+            elif not re.fullmatch(r"[a-f0-9]{64}",pin):
+                errors["fingerprint"]="cg_pin_format"
+            elif not defaults.get("password"):
+                errors["password"]="invalid_auth"
+            elif not defaults.get("isolated"):
+                errors["base"]="isolation_required"
+            else:
+                self._selected="kaon_cg3006"
+                self._full_selected=None
+                self._initial=(host,"admin",defaults["password"],Evidence(frozenset()))
+                return await self._finish_initial(verified_pin=pin)
+        return self.async_show_form(step_id="kaon_pinned",errors=errors,data_schema=vol.Schema({
+            vol.Required("host",default=defaults.get("host","")):str,
+            vol.Required("fingerprint",default=defaults.get("fingerprint","")):str,
+            vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required("isolated",default=False):bool,
+        }))
+
     async def async_step_manual(self,user_input=None) -> ConfigFlowResult:
         self._reachability_result=None
         self._full_selected=None
@@ -400,7 +432,7 @@ class TelekomConfigFlow:
         return self.async_show_form(step_id="isolated_modem",data_schema=vol.Schema({vol.Required("isolated",default=False):bool}),
             errors={"base":"isolation_required"} if user_input is not None else {})
 
-    async def _finish_initial(self):
+    async def _finish_initial(self, *, verified_pin=None):
         host,user,password,evidence=self._initial
         selected=self._selected
         self._support_hint=selected;self._support_stage="binding"
@@ -416,7 +448,11 @@ class TelekomConfigFlow:
                 raise WrongModel("Selected interface conflicts with public model")
             if selected=="kaon_cg3006" and user!="admin":raise InvalidAuth()
             self._support_stage="trust"
-            trust=await _validated_trust(self.hass,selected,host,observed=evidence.fingerprint)
+            if selected=="kaon_cg3006" and verified_pin is not None:
+                # The adapter compares the supplied pin on both 443 and WSS before login.
+                trust=verified_pin
+            else:
+                trust=await _validated_trust(self.hass,selected,host,observed=evidence.fingerprint)
             self._support_stage="authentication"
             binding=await authenticate(self.hass,selected,host,user,password,trust)
             self._support_stage="binding"

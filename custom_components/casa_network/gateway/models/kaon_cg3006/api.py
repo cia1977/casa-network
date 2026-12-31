@@ -17,7 +17,16 @@ class MutationUncertain(KaonError):pass
 
 def discover_fingerprint(host):
     try:return discover(host)
-    except TransportError:raise CertificateError("Unable to verify both modem ports") from None
+    except TransportError as err:
+        raise _safe_failure(err) from None
+
+
+def _safe_failure(err, detail=None):
+    exc = CertificateError if err.support_reason in ("tls","certificate_changed") else KaonError
+    failure = exc("CG3006 connection failed")
+    failure.support_reason = err.support_reason
+    failure.cg_detail = detail or err.cg_detail
+    return failure
 
 READS=frozenset({("modem","get_info"),("modem","get_status"),("modem","get_startup"),
                 ("modem","get_downstream"),("modem","get_upstream"),("system","info"),
@@ -72,9 +81,10 @@ class KaonClient:
             raise KaonError("Unsupported modem operation")
         self._id+=1;identifier=self._id
         try:reply=self._ws.request({"jsonrpc":"2.0","id":identifier,"method":method,"params":params})
-        except TransportError:
+        except TransportError as err:
             self.close()
-            raise KaonError("Modem response unavailable") from None
+            detail = "cg_login_timeout" if method=="CMD_AUTH" and err.support_reason=="timeout" else None
+            raise _safe_failure(err,detail) from None
         if not isinstance(reply,dict) or reply.get("id")!=identifier or reply.get("error") not in (None,False) or not isinstance(reply.get("result"),list):
             raise KaonError("Invalid modem RPC response")
         return reply["result"]
@@ -124,7 +134,7 @@ class KaonClient:
         self.close()
         try:
             if not compare_digest(discover_fingerprint(self.host),self.fingerprint):
-                raise CertificateError("Modem certificate changed")
+                raise _safe_failure(TransportError("Pin mismatch","certificate_changed","cg_pin_443"))
             self._ws=WebSocket(self.host,self.fingerprint)
             hashed=_hash(self._password)
             result=self._rpc("CMD_AUTH",{"MINK_SERVICE_ID":47,"MINK_DTYPE":"sysagentd","MINK_CREDENTIALS":"admin:"+hashed})
@@ -138,9 +148,9 @@ class KaonClient:
             # Returned currentpassword never enters the coordinator, diagnostics,
             # logs, or any persistent object.
             self._authenticated=True
-        except TransportError:
+        except TransportError as err:
             self.close()
-            raise KaonError("Modem session unavailable") from None
+            raise _safe_failure(err) from None
         except KaonError:
             self.close()
             raise

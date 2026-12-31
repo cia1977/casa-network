@@ -97,6 +97,24 @@ async def check():
     menu=await f.async_step_user()
     assert 'overview' not in menu['menu_options'] and 'manual' in menu['menu_options']
     assert (await f.async_step_manual())['step_id']=='manual'
+    assert "kaon_pinned" in menu["menu_options"]
+    pinned=dict(host="10.0.0.2",fingerprint="a0:"*31+"a0",password="test",isolated=True)
+    assert (await f.async_step_kaon_pinned({**pinned,"fingerprint":"0"}))["errors"]["fingerprint"]=="cg_pin_format"
+    with patch.object(f,"_finish_initial",new_callable=AsyncMock) as finish:
+        await f.async_step_kaon_pinned(pinned)
+        finish.assert_awaited_once_with(verified_pin="a0"*32)
+    from custom_components.casa_network.gateway import auth,config_flow as gateway_flow
+    for reason in ("cg_pin_443","cg_pin_8000","cg_timeout_8000","cg_login_timeout"):
+        error=Exception()
+        error.cg_detail=reason
+        api=Obj(KaonClient=MagicMock(side_effect=error),AuthenticationError=ValueError)
+        with patch.object(auth,"adapter",return_value=api):
+            try:
+                auth._sync_bind("kaon_cg3006","10.0.0.2","admin","test","ab"*32)
+            except auth.BindingError as err:
+                assert gateway_flow._error(err)==reason
+            else:
+                raise AssertionError(reason)
     overview.data['cg3006']={'host':'10.0.0.2'}
     await check_menu()
     assert _duplicates(f.hass,'10.0.0.2')

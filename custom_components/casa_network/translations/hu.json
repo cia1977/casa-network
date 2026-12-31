@@ -9,7 +9,8 @@
           "manual": "Casa Modem · IP-cím kézi megadása",
           "full_search": "Teljes hálózati keresés",
           "reachability": "Elérhetőség ellenőrzése",
-          "overview": "Casa Network · Áttekintés és Synology"
+          "overview": "Casa Network · Áttekintés és Synology",
+          "kaon_pinned": "KAON CG3006 · Belépés SHA-256 ujjlenyomattal"
         }
       },
       "reauth_confirm": {
@@ -342,6 +343,16 @@
           "cg3006": "Közvetlen KAON CG3006-kapcsolat",
           "remove_cm": "CG3006-kapcsolat törlése"
         }
+      },
+      "kaon_pinned": {
+        "title": "KAON CG3006 · Belépés SHA-256 ujjlenyomattal",
+        "description": "A modem saját adminjelszavát és a helyi modemoldalon ellenőrzött SHA-256 ujjlenyomatot add meg. A kettőspontok maradhatnak. Belépés előtt a 443-as és a 8000-es port tanúsítványát is ellenőrizzük.",
+        "data": {
+          "host": "Modem helyi IPv4-címe",
+          "fingerprint": "SHA-256",
+          "password": "Modemjelszó (admin)",
+          "isolated": "Ellenőriztem, hogy ez a KAON CG3006 helyi címe."
+        }
       }
     },
     "error": {
@@ -384,7 +395,21 @@
       "cm_login_reply": "A belépésre nem érkezett értelmezhető válasz.",
       "cm_login_timeout": "A kapcsolat létrejött, de a modem 35 másodpercen belül nem válaszolt a belépési kérésre.",
       "cm_read_timeout": "Az adatlekérdezés túllépte az időkorlátot.",
-      "cm_read_reply": "A modemkapcsolat adatolvasás közben megszakadt."
+      "cm_read_reply": "A modemkapcsolat adatolvasás közben megszakadt.",
+      "cg_address": "Adj meg helyi IPv4-címet.",
+      "cg_pin_format": "Az SHA-256 ujjlenyomat 64 hexadecimális számjegyből áll.",
+      "cg_upgrade": "A 8000-es port TLS-ellenőrzése sikerült, a WebSocket megnyitása nem.",
+      "cg_login_timeout": "Mindkét tanúsítvány egyezik. A modem 35 másodpercen belül nem válaszolt a belépési kérésre.",
+      "cg_pin_443": "CG3006 · 443 · Eltérő tanúsítvány. A belépést leállítottuk.",
+      "cg_timeout_443": "CG3006 · 443 · Időtúllépés kapcsolódáskor.",
+      "cg_refused_443": "CG3006 · 443 · A modem elutasította a kapcsolatot.",
+      "cg_tls_443": "CG3006 · 443 · A TLS-kapcsolat nem jött létre.",
+      "cg_connection_443": "CG3006 · 443 · A kapcsolat megszakadt vagy nem jött létre.",
+      "cg_pin_8000": "CG3006 · 8000 · Eltérő tanúsítvány. A belépést leállítottuk.",
+      "cg_timeout_8000": "CG3006 · 8000 · Időtúllépés kapcsolódáskor.",
+      "cg_refused_8000": "CG3006 · 8000 · A modem elutasította a kapcsolatot.",
+      "cg_tls_8000": "CG3006 · 8000 · A TLS-kapcsolat nem jött létre.",
+      "cg_connection_8000": "CG3006 · 8000 · A kapcsolat megszakadt vagy nem jött létre."
     },
     "abort": {
       "already_configured": "Ez a modem vagy IP-cím már szerepel egy integrációban. Előbb távolítsd el a régi integráció bejegyzését.",
@@ -399,7 +424,19 @@
       "connection_unreachable": "A modem nem érhető el ezen a hálózaton (HGW-103). Próbáld az Elérhetőség ellenőrzése menüt a modem tényleges kezelőcímével; optikai PPPoE passthrough/koaxiális bridge esetén ellenőrizd a saját router külön fizikai WAN kezelőhálózatát.",
       "tls_error": "A modem TLS-kapcsolata vagy tanúsítványa nem ellenőrizhető (HGW-105). Próbáld az Elérhetőség ellenőrzése menüt; ne kapcsold ki a tanúsítvány-ellenőrzést.",
       "reconfigure_successful": "A kapcsolat beállításait mentettük.",
-      "cm_ready": "Mindkét tanúsítvány-ellenőrzés és a WebSocket-kapcsolat sikeres. Belépés és mentés nem történt. A méréshez nyisd meg újra a CG3006 beállítását, és add meg a jelszót."
+      "cm_ready": "Mindkét tanúsítvány-ellenőrzés és a WebSocket-kapcsolat sikeres. Belépés és mentés nem történt. A méréshez nyisd meg újra a CG3006 beállítását, és add meg a jelszót.",
+      "cg_upgrade": "A 8000-es port TLS-ellenőrzése sikerült, a WebSocket megnyitása nem.",
+      "cg_login_timeout": "Mindkét tanúsítvány egyezik. A modem 35 másodpercen belül nem válaszolt a belépési kérésre.",
+      "cg_pin_443": "CG3006 · 443 · Eltérő tanúsítvány. A belépést leállítottuk.",
+      "cg_timeout_443": "CG3006 · 443 · Időtúllépés kapcsolódáskor.",
+      "cg_refused_443": "CG3006 · 443 · A modem elutasította a kapcsolatot.",
+      "cg_tls_443": "CG3006 · 443 · A TLS-kapcsolat nem jött létre.",
+      "cg_connection_443": "CG3006 · 443 · A kapcsolat megszakadt vagy nem jött létre.",
+      "cg_pin_8000": "CG3006 · 8000 · Eltérő tanúsítvány. A belépést leállítottuk.",
+      "cg_timeout_8000": "CG3006 · 8000 · Időtúllépés kapcsolódáskor.",
+      "cg_refused_8000": "CG3006 · 8000 · A modem elutasította a kapcsolatot.",
+      "cg_tls_8000": "CG3006 · 8000 · A TLS-kapcsolat nem jött létre.",
+      "cg_connection_8000": "CG3006 · 8000 · A kapcsolat megszakadt vagy nem jött létre."
     },
     "progress": {
       "full_scanning": "Helyi modemkeresés folyamatban, legfeljebb 60 másodpercig…"
