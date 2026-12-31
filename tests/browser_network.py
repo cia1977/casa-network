@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.0.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.1.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -80,6 +80,30 @@ with sync_playwright() as pw:
         assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width
     page.locator('[data-jump="12"]').click()
     assert page.locator('[data-port="12"]').get_attribute("aria-pressed")=="true"
+    page.locator('[data-tab="5"]').click()
+    page.locator('[data-jump="12"]').wait_for()
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel');
+      p.inventory.devices.push({online:true,mac:"02:11:22:33:44:77",name:"deco-M4R",link:"ethernet",ip:"192.168.1.70"});
+      p.draw();
+    }""")
+    assert 'integráció' in page.locator('.deco').inner_text()
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel');
+      p.hass={...p.h,states:{...p.h.states,
+       'device_tracker.deco':{state:'home',attributes:{mac:'02-11-22-33-44-77',device_type:'deco',device_model:'M4R'}},
+       'device_tracker.phone':{state:'home',attributes:{mac:'02-11-22-33-44-99',device_type:'client',deco_mac:'02-11-22-33-44-77',connection_type:'band5'}}
+      }};
+    }""")
+    assert '1 aktív kliens' in page.locator('.deco').inner_text()
+    assert page.locator('[data-device]').count()==4
+    page.locator('.deco').click()
+    assert page.locator('[data-device]:visible').count()==2
+    assert 'Wi-Fi 5 GHz' in page.locator('.directory').inner_text()
+    assert page.locator('.deco img').count()==0
+    for width in [390,768,1440]:
+        page.set_viewport_size(dict(width=width,height=850))
+        assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width
     assert not errors,errors
     browser.close()
     print("OK: 30 day chart, Switch, 24 ports, mobile and desktop")

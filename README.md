@@ -98,3 +98,5 @@ A **Router** melletti **Switch** fülön kézzel párosíthatod a portokat az SR
 Az [automatikus felderítés](notes/v0.7.3.md) az új kapcsolatok alapján tesz jóváhagyható javaslatokat.
 
 A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat javaslatot. Az SRM lekérdezéshez használt nyilvános referencia az [aerialls/synology-srm](https://github.com/aerialls/synology-srm) projekt.
+
+[A Deco megjelenítése a térképen](notes/v0.8.1.md) · Egy Deco M4R és a kapcsolódó eszközkövetők.

@@ -122,3 +122,17 @@ assert.equal(ctx.readReason('untrusted message'),'');
  p.telekom.bands=[null,null];await p.toggleBand(0);assert.equal(sent.length,2);
  console.log('OK: Telekom Wi-Fi panel, confirmation, command scope, unavailable states');
 })().catch(err=>{console.error(err);process.exitCode=1});
+
+{
+ const unit={mac:'02:A1:00:00:00:01',name:'deco-M4R',ip:'192.168.10.2',online:true,link:'ethernet'};
+ const s={'device_tracker.phone':{state:'home',attributes:{device_type:'client',deco_mac:'02-a1-00-00-00-01',mac:'02-a1-00-00-00-02',connection_type:'band2_4'}}};
+ const read=()=>ctx.decoSnapshot(s,[unit]);
+ assert.equal(read().members['02:A1:00:00:00:02'].band,'Wi-Fi 2,4 GHz');
+ s['device_tracker.phone'].state='not_home';
+ assert.equal(Object.keys(read().members).length,0);
+ s['device_tracker.phone'].state='home';
+ s['device_tracker.phone'].attributes.deco_mac='02-A1-00-00-00-03';
+ assert.equal(Object.keys(read().members).length,0);
+ assert.equal(ctx.decoSnapshot(s,[]),null);
+ console.log('OK: Deco parent matching and offline exclusion')
+}
