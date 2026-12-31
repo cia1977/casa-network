@@ -70,16 +70,16 @@ async def reject_redirect(*args):
 
 class Modem:
     def __init__(self, cfg):
-        host = local_address(cfg["host"])
+        host = local_address(cfg["host"].strip())
         pin = re.sub(r"[\s:]", "", cfg["fingerprint"])
         if not re.fullmatch("[0-9a-fA-F]{64}", pin):
             raise Failure("fingerprint")
         self.pin = aiohttp.Fingerprint(bytes.fromhex(pin))
         self.base = "https://" + host
         self.socket = "wss://" + host + ":8000/"
-        if not cfg["password"]:
-            raise Failure("cm_auth")
-        self.auth = "admin:" + hashlib.sha256(cfg["password"].encode()).hexdigest()
+        self.auth = None
+        if cfg.get("password"):
+            self.auth = "admin:" + hashlib.sha256(cfg["password"].encode()).hexdigest()
         self.stopped = None
 
     async def read(self, ws):
@@ -90,7 +90,13 @@ class Modem:
             seq += 1
             params = {"MINK_SERVICE_ID": 47, "MINK_DTYPE": "sysagentd", **args}
             await ws.send_json({"id":seq, "method":method, "params":params, "jsonrpc":"2.0"})
-            packet = await ws.receive_json()
+            try:
+                async with asyncio.timeout(35):
+                    packet = await ws.receive_json()
+            except TimeoutError:
+                raise Failure("cm_login_timeout" if seq == 1 else "cm_read_timeout") from None
+            except (aiohttp.ClientError, OSError, TypeError):
+                raise Failure("cm_login_reply" if seq == 1 else "cm_read_reply") from None
             if not isinstance(packet, dict) or packet.get("id") != seq or packet.get("error"):
                 raise Failure("cm_auth" if seq == 1 else "cm_data")
             return packet.get("result")
@@ -124,20 +130,28 @@ class Modem:
             status = {}
         return metrics(down, up, status)
 
-    async def sample(self):
+    async def sample(self, *, check_only=False):
+        if not check_only and not self.auth:
+            raise Failure("cm_auth")
         if self.stopped:
             raise Failure(self.stopped)
         trace = aiohttp.TraceConfig()
         trace.on_request_redirect.append(reject_redirect)
+        stage = "https"
         try:
-            async with asyncio.timeout(25), aiohttp.ClientSession(
-                cookie_jar=aiohttp.DummyCookieJar(), trace_configs=[trace]
+            async with asyncio.timeout(150), aiohttp.ClientSession(
+                cookie_jar=aiohttp.DummyCookieJar(), trace_configs=[trace],
+                timeout=aiohttp.ClientTimeout(total=15, sock_connect=10)
             ) as http:
                 async with http.get(self.base+"/", ssl=self.pin, allow_redirects=False) as response:
                     if response.status >= 500:
-                        raise Failure("modem_offline")
+                        raise Failure("cm_http_status")
+                stage = "ws"
                 async with http.ws_connect(self.socket, ssl=self.pin, origin=self.base,
                                            max_msg_size=1048576) as ws:
+                    if check_only:
+                        return {}
+                    stage = "read"
                     return await self.read(ws)
         except Failure as err:
             if str(err) in ("cm_auth","cm_model","cm_tls"):
@@ -146,7 +160,11 @@ class Modem:
         except (aiohttp.ServerFingerprintMismatch, aiohttp.ClientSSLError):
             self.stopped = "cm_tls"
             raise Failure("cm_tls") from None
-        except (TimeoutError, aiohttp.ClientError, OSError):
-            raise Failure("modem_offline") from None
+        except aiohttp.WSServerHandshakeError:
+            raise Failure("cm_handshake") from None
+        except TimeoutError:
+            raise Failure("cm_" + stage + "_timeout") from None
+        except (aiohttp.ClientError, OSError):
+            raise Failure("cm_" + stage + "_reply") from None
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             raise Failure("cm_data") from None

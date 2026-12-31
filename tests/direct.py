@@ -145,6 +145,16 @@ async def main():
         mismatch=cm()
         mismatch.pin=aiohttp.Fingerprint(bytes(32))
         await expect(mismatch.sample(),"cm_tls")
+        probe=cm()
+        probe.auth=None
+        assert await probe.sample(check_only=True)=={}
+        await expect(probe.sample(),"cm_auth")
+        probe.socket=probe.base.replace("https:", "wss:")+"/"
+        await expect(probe.sample(check_only=True),"cm_handshake")
+        with patch.object(aiohttp.ClientSession,"ws_connect",side_effect=TimeoutError):
+            await expect(cm().sample(),"cm_ws_timeout")
+        with patch.object(aiohttp.ClientSession,"get",side_effect=OSError):
+            await expect(cm().sample(),"cm_https_reply")
         assert not accesses
         sample=await cm().sample()
         assert sample["ds"]==-1.2 and sample["ds_max"]==3 and sample["snr"]==35

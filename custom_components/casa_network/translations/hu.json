@@ -58,7 +58,7 @@
       },
       "cg3006": {
         "title": "Közvetlen KAON CG3006-kapcsolat",
-        "description": "Kísérleti, csak olvasásra. A modem admin fiókjának jelszavát és a modem ellenőrzött SHA-256 tanúsítvány-ujjlenyomatát add meg. A Home Assistant helyben tárolja a jelszót. Mentés előtt próbalekérdezés történik.",
+        "description": "Kísérleti, csak olvasásra. Add meg a modem ellenőrzött SHA-256 ujjlenyomatát. Üres jelszóval csak a 443 és 8000 port kapcsolatát ellenőrizzük, mentés nélkül. Admin jelszóval próbaolvasás történik, siker esetén a Home Assistant helyben tárolja a jelszót.",
         "data": {
           "host": "Modem helyi IPv4-címe",
           "fingerprint": "Modem tanúsítványa · SHA-256",
@@ -69,7 +69,8 @@
     },
     "abort": {
       "already_configured": "Már be van állítva.",
-      "reconfigure_successful": "A kapcsolat beállításait mentettük."
+      "reconfigure_successful": "A kapcsolat beállításait mentettük.",
+      "cm_ready": "A HTTPS (443) és a WebSocket (8000) kapcsolata sikeres. Belépés és mentés nem történt. A méréshez nyisd meg újra a CG3006 beállítását, és add meg a jelszót."
     },
     "error": {
       "address": "Ellenőrizd a helyi IPv4-címet, portot és DNS-nevet.",
@@ -87,7 +88,17 @@
       "cm_auth": "A CG3006 elutasította a belépést. Ellenőrizd az admin fiókot.",
       "cm_model": "A készülék nem igazolta a CG3006 típust.",
       "cm_data": "A DOCSIS-válasz nem értelmezhető vagy a művelet nem érhető el.",
-      "cm_tls": "A 443 és 8000 porton azonos, ellenőrzött modemtanúsítvány szükséges."
+      "cm_tls": "A 443 és 8000 porton azonos, ellenőrzött modemtanúsítvány szükséges.",
+      "cm_https_reply": "A modem HTTPS-oldalával (443) nem sikerült kapcsolatot létesíteni.",
+      "cm_https_timeout": "A modem HTTPS-oldala (443) nem válaszolt időben.",
+      "cm_http_status": "A modem HTTPS-oldala (443) szerverhibát jelzett.",
+      "cm_ws_reply": "A HTTPS (443) válaszolt, a WebSocket-kapcsolat (8000) nem jött létre.",
+      "cm_ws_timeout": "A HTTPS (443) válaszolt, a WebSocket (8000) időtúllépés miatt leállt.",
+      "cm_handshake": "A 8000-es port válaszolt, de a WebSocket-kézfogás sikertelen volt.",
+      "cm_login_reply": "A belépésre nem érkezett értelmezhető válasz.",
+      "cm_login_timeout": "A belépésre nem érkezett időben válasz.",
+      "cm_read_timeout": "Az adatlekérdezés túllépte az időkorlátot.",
+      "cm_read_reply": "A modemkapcsolat adatolvasás közben megszakadt."
     }
   },
   "options": {

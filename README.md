@@ -12,12 +12,12 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 4. A Casa Network **Beállítás** gombjával csoportonként válaszd ki és mentsd az adatforrásokat. Frissítsd a böngészőt, majd nyisd meg a Casa Network oldalsávot.
 
 
-## Közvetlen KAON CG3006 · 0.4.0
+## Közvetlen KAON CG3006 · 0.4.1
 
 A CG3006 esetén nincs szükség más HACS-tárolóra, előzetes típuskeresésre vagy kézi modellmentésre. A kapcsolat opcionális. A korábbi Synology-kapcsolat beállításait megőrzi.
 
 1. Frissítés után indítsd újra a Home Assistantot. Az integráció bejegyzésénél válaszd a **⋮ → Újrakonfigurálás → Közvetlen KAON CG3006-kapcsolat** menüt.
-2. Add meg a modem helyi IPv4-címét és a megbízható forrásból ellenőrzött modemtanúsítvány SHA-256 ujjlenyomatát. A kettőspontok maradhatnak. Add meg helyben a modem admin jelszavát. A frissítés alapesetben 180 másodperc.
+2. Add meg a modem helyi IPv4-címét és a megbízható forrásból ellenőrzött modemtanúsítvány SHA-256 ujjlenyomatát. A kettőspontok maradhatnak. Üres jelszóval a HTTPS és a WebSocket kapcsolatot tesztelheted belépés és mentés nélkül. A mérésekhez add meg helyben a modem admin jelszavát. A frissítés alapesetben 180 másodperc.
 3. Mentés előtt próbaolvasás történik. A modem helyi HTTPS (443) és WSS (8000) szolgáltatásának ugyanazt a megadott tanúsítványt kell bemutatnia. Külső portnyitásra nincs szükség. A Home Assistant helyi konfigurációja tárolja a jelszót. A mentéseket védd. A panel csak az entitások azonosítóit és a megjelenítéshez szükséges beállításokat kapja.
 4. Frissítsd a böngészőt és nyisd meg a **Kábelmodem** lapot. Az adatok a szinkronizált vételi és adási csatornákból készülnek. A minimum SNR, a vételi és adási szélsőértékek és a csatornatáblák mellett az elérhető javíthatatlan hibaszámlálók összege látható. Ez nem napi növekmény. A csatornazár csak azt jelzi, hogy mindkét irányban van legalább egy szinkronizált csatorna. A hőmérséklet és az üzemidő a firmware válaszától függ.
 5. A **CG3006-kapcsolat törlése** menüponttal a mentett modemkapcsolatot külön eltávolíthatod, és visszakapod a korábbi entitásválasztásokat.

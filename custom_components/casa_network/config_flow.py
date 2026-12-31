@@ -41,7 +41,11 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             try:
-                await Modem(user_input).sample()
+                modem = Modem(user_input)
+                if not user_input.get("password"):
+                    await modem.sample(check_only=True)
+                    return self.async_abort(reason="cm_ready")
+                await modem.sample()
             except Failure as err:
                 errors["base"] = str(err)
             else:
@@ -49,7 +53,7 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="cg3006", errors=errors, data_schema=vol.Schema({
             vol.Required("host", default=defaults.get("host", "")): str,
             vol.Required("fingerprint", default=defaults.get("fingerprint", "")): str,
-            vol.Required("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Optional("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             vol.Required("interval", default=defaults.get("interval", 180)): vol.All(
                 vol.Coerce(int), vol.Range(min=60, max=1800)),
         }))
