@@ -6,32 +6,43 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from .cg3006 import Modem
+from .gateway.config_flow import TelekomConfigFlow
 from .kaon import MODELS, detect, manual_choice
 from .srm import Router, Failure
 from .discovery import BINARY
 from .const import DEFAULTS, DOMAIN, GROUPS
 
 
-class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
+        if user_input is not None:
+            return await self.async_step_manual(user_input)
+        choices = ["manual", "search", "full_search", "reachability"]
+        if not any("modem_model" not in e.data for e in self.hass.config_entries.async_entries(DOMAIN)):
+            choices.insert(0, "overview")
+        return self.async_show_menu(step_id="user", menu_options=choices)
+
+    async def async_step_overview(self, user_input=None):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         if user_input is None:
-            return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
+            return self.async_show_form(step_id="overview", data_schema=vol.Schema({}))
         found = {k: v for k, v in DEFAULTS.items() if self.hass.states.get(v) is not None}
         return self.async_create_entry(title="Casa Network", data={}, options=found)
 
     async def async_step_reconfigure(self, user_input=None):
         entry = self._get_reconfigure_entry()
+        if "modem_model" in entry.data:
+            return await super().async_step_reconfigure(user_input)
         if user_input is None:
-            choices = ["direct", "cg3006"]
+            choices = ["direct"]
             if "cg3006" in entry.data:
-                choices.append("remove_cm")
+                choices.extend(["cg3006","remove_cm"])
             else:
                 choices.extend(["kaon", "manual_modem"])
-            return self.async_show_menu(step_id="reconfigure", menu_options=choices + ["disconnect"])
+            return self.async_show_menu(step_id="overview_settings", menu_options=choices + ["disconnect"])
         return await self.async_step_direct(user_input)
 
     async def async_step_cg3006(self, user_input=None):
@@ -41,6 +52,9 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             try:
+                if any(e.data.get("host") == user_input["host"].strip() and "modem_model" in e.data
+                       for e in self.hass.config_entries.async_entries()):
+                    return self.async_abort(reason="already_configured")
                 modem = Modem(user_input)
                 if not user_input.get("password"):
                     await modem.sample(check_only=True)
@@ -149,6 +163,8 @@ class CasaFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
+        if "modem_model" in config_entry.data:
+            return TelekomConfigFlow.async_get_options_flow(config_entry)
         return Sources()
 
 

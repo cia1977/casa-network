@@ -1,5 +1,6 @@
 """Casa Network local, read-only overview."""
 from pathlib import Path
+from . import gateway
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
@@ -13,6 +14,8 @@ URL = "/casa-network-assets/panel.js"
 
 
 async def async_setup_entry(hass, entry):
+    if "modem_model" in entry.data:
+        return await gateway.async_setup_entry(hass, entry)
     registry = er.async_get(hass)
     sources = discover(registry.entities.values(), entry.options)
     poller = None
@@ -64,9 +67,16 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
+    if "modem_model" in entry.data:
+        return await gateway.async_unload_entry(hass, entry)
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, PATH)
     if poller := entry.runtime_data["poller"]:
         await poller.router.close()
     return True
+
+
+async def async_remove_entry(hass, entry):
+    if "modem_model" in entry.data:
+        await gateway.async_remove_entry(hass, entry)

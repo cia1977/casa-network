@@ -5,6 +5,9 @@ from .metrics import missing
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if "modem_model" in entry.data:
+        from .gateway.sensor import async_setup_entry as setup_gateway
+        return await setup_gateway(hass, entry, async_add_entities)
     if entry.runtime_data["modem"]:
         async_add_entities([Reading(entry, k) for k in MODEM if k != "cable"])
     if entry.runtime_data["poller"]:

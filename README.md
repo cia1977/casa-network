@@ -12,17 +12,22 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 4. A Casa Network **Beállítás** gombjával csoportonként válaszd ki és mentsd az adatforrásokat. Frissítsd a böngészőt, majd nyisd meg a Casa Network oldalsávot.
 
 
-## Közvetlen KAON CG3006 · 0.4.3
+## Casa Modem · kilenc támogatott modell
 
-A CG3006 esetén nincs szükség más HACS-tárolóra, előzetes típuskeresésre vagy kézi modellmentésre. A kapcsolat opcionális. A korábbi Synology-kapcsolat beállításait megőrzi.
+A Casa Network most már a [poli27 magyar modemprojekt](https://github.com/poli27/Magyar-Telekom-hgw-ont/tree/6cd0a5442c1bfee0ac9b1c2073f0406a2c105f4b) kilenc eszközillesztőjét, beállítófelületét és modemnézetét tartalmazza. A Casa Modem külön adminisztrátori oldalon jelenik meg, sötét üvegkártyákkal és arany kiemelésekkel. Az elérhető vezérlők modellenként és firmware-enként változnak. Egyes vezérlők hálózati beállításokat módosíthatnak.
 
-1. Frissítés után indítsd újra a Home Assistantot. Az integráció bejegyzésénél válaszd a **⋮ → Újrakonfigurálás → Közvetlen KAON CG3006-kapcsolat** menüt.
-2. Add meg a modem helyi IPv4-címét és a megbízható forrásból ellenőrzött modemtanúsítvány SHA-256 ujjlenyomatát. A kettőspontok maradhatnak. Üres jelszóval a HTTPS és a WebSocket kapcsolatot tesztelheted belépés és mentés nélkül. A mérésekhez add meg helyben a modem admin jelszavát. A frissítés alapesetben 180 másodperc.
-3. Mentés előtt próbaolvasás történik. A modem helyi HTTPS (443) és WSS (8000) szolgáltatásának ugyanazt a megadott tanúsítványt kell bemutatnia. Külső portnyitásra nincs szükség. A Home Assistant helyi konfigurációja tárolja a jelszót. A mentéseket védd. A panel csak az entitások azonosítóit és a megjelenítéshez szükséges beállításokat kapja.
-4. Frissítsd a böngészőt és nyisd meg a **Kábelmodem** lapot. Az adatok a szinkronizált vételi és adási csatornákból készülnek. A minimum SNR, a vételi és adási szélsőértékek és a csatornatáblák mellett az elérhető javíthatatlan hibaszámlálók összege látható. Ez nem napi növekmény. A csatornazár csak azt jelzi, hogy mindkét irányban van legalább egy szinkronizált csatorna. A hőmérséklet és az üzemidő a firmware válaszától függ.
-5. A **CG3006-kapcsolat törlése** menüponttal a mentett modemkapcsolatot külön eltávolíthatod, és visszakapod a korábbi entitásválasztásokat.
+Frissítés után indítsd újra a Home Assistantot. A meglévő Synology-bejegyzést hagyd meg. Válaszd a **Beállítások → Eszközök és szolgáltatások → Casa Network → Bejegyzés hozzáadása → Casa Modem · IP-cím kézi megadása** menüt. Az új modemkezelés külön bejegyzést használ. Ha a régi közvetlen CG3006-kapcsolat már működik, ugyanarra a modemre ne indíts két lekérdezést.
 
-A kliens bejelentkezés után csak állapotot és azonosításhoz szükséges modelladatokat olvas. Nem módosít Wi-Fi-, DMZ- vagy más hálózati beállítást. Elutasított belépés után az adott klienspéldány leállítja a próbálkozásokat. Hiba esetén csak a hiba szövegét oszd meg, a jelszót és a nyers modemválaszt ne. A teszt helyi szimulátorral futott. A szolgáltatói firmware eltérései miatt az éles működés még nem igazolt.
+A magyar projekt szerzője Bálint Pál / poli27. A csomag tartalmazza az eredeti MIT-licenceket. A változatot szimulált adatokkal teszteltük, a szolgáltatói firmware-ekkel való működés helyszíni ellenőrzést igényel.
+
+
+A támogatott eszközök a KAON CG3000, CG3006, PG2380G, PG2390G, Sagemcom F@st 3896, 5655v2 AC, 5670 MT, Technicolor FGA2233 és Vantiva FGA2235MAG. A funkciók közé tartoznak a DOCSIS vagy optikai adatok, a hálózati interfészek, a klienslista, a diagnosztikai export és az opcionális hibabejelentés-tervezet. A pontos választékot a modell és a modem elérhető adatai határozzák meg.
+
+Első telepítéskor az áttekintéshez válaszd a **Casa Network · Áttekintés és Synology** menüpontot. A modemhez új bejegyzést adj hozzá. A kézi címmegadás után, ha a típus nem azonosítható, válaszd ki a készülék címkéjén szereplő modellt. A KAON jóváhagyását csak az eszköz helyi címének ellenőrzése után fogadd el. A modem jelszavát csak a saját Home Assistant felületeden add meg.
+
+A régebbi áttekintéshez mentett CG3006-kapcsolat a korábbi klienssel működik tovább. Áttéréshez először készíts mentést, majd az áttekintés újrakonfigurálásakor válaszd a **CG3006-kapcsolat törlése** pontot, és add hozzá a modemet új bejegyzésként. Sikertelen, el nem mentett régi kapcsolat esetén nincs mit eltávolítani.
+
+A részletes modellútmutatók és eredeti források a [magyar projektben](https://github.com/poli27/Magyar-Telekom-hgw-ont/tree/6cd0a5442c1bfee0ac9b1c2073f0406a2c105f4b/docs) érhetők el. A Casa-változatban az integráció azonosítója casa_network. [Szerzői információk](custom_components/casa_network/gateway/NOTICE.md) · [MIT](custom_components/casa_network/gateway/LICENSE) · [Gustavo Duarte MIT](custom_components/casa_network/gateway/LICENSE-GUSTAVO-DUARTE)
 
 ## Mit válasszak ki?
 
@@ -60,7 +65,7 @@ A **Közvetlen Synology-kapcsolat** külön HACS-adatforrás nélkül működik.
 
 A **KAON típusfelismerés** menüben add meg a helyi modem IPv4-címét. A keresés csak ezen a címen, egy alkalommal olvassa a gyökéroldalt. Nincs hálózatpásztázás, átirányítás, bejelentkezés vagy beállításmódosítás. Alapból HTTPS, majd szükség esetén jelszómentes HTTP. Saját tanúsítványnál megadható a modem külön ellenőrzött SHA-256 ujjlenyomata, ilyenkor kizárólag HTTPS-t használ.
 
-A találat tájékoztató jellegű. A CG3000 vagy CG3006 jelölést csak egyértelmű találat és megerősítés után menti. Ha nincs típusjelzés, a firmware száma alapján nem találgat. A típuskeresés önmagában nem indít mérést. CG3006 esetén a közvetlen kapcsolatot válaszd.
+A találat tájékoztató jellegű. A CG3000 vagy CG3006 jelölést csak egyértelmű találat és megerősítés után menti. Ha nincs típusjelzés, a firmware száma alapján nem találgat. A típuskeresés önmagában nem indít mérést. Új modemhez a Casa Modem bejegyzést válaszd.
 
 ### Tesztelés
 
