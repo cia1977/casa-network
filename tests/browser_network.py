@@ -28,7 +28,7 @@ with sync_playwright() as pw:
     page.get_by_text("Részletek és csatornák",exact=True).click()
     page.get_by_text("Diagnosztikai napló letöltése",exact=True).wait_for(timeout=5000)
     assert page.locator("casa-modem-panel[embedded]").count()==1
-    page.evaluate("()=>{const p=document.querySelector('casa-network-panel');window.before=p.detailPanel;p.hass={...p.hass};}")
+    page.evaluate("()=>{const p=document.querySelector('casa-network-panel');window.before=p.detailPanel;p.hass={...p.h};}")
     assert page.evaluate("window.before.isConnected")
     page.get_by_text("Összefoglaló",exact=True).click()
     assert page.locator("casa-modem-panel").count()==0
