@@ -21,7 +21,7 @@ from .dashboard_data import describe_entity,channel_rows,interfaces,measurements
 _LOGGER=logging.getLogger(__name__)
 _KEY=f"{DOMAIN}.sidebar"
 _PATHS=("casa-modem","casa-modem-modems","casa-modem-monitor")
-_ASSET="/casa_network_assets/panel-0.6.3.js"
+_ASSET="/casa_network_assets/panel-0.6.4.js"
 
 @dataclass
 class PanelState:
@@ -59,7 +59,7 @@ async def async_add_entry(hass,entry):
                 await panel_custom.async_register_panel(hass,frontend_url_path=path,
                     webcomponent_name="casa-modem-panel",sidebar_title="Casa Modem",
                     sidebar_icon="mdi:router-network",module_url=_ASSET,require_admin=True,
-                    config={"version":"0.6.3"})
+                    config={"version":"0.6.4"})
             except ValueError:
                 # Another integration may register the same route during startup.
                 continue
@@ -127,11 +127,12 @@ def build_snapshot(hass):
         output.append({"entry_id":entry.entry_id,"title":entry.title,"model":model,"model_name":MODELS[model],
           "device_id":device_ids[0] if len(device_ids)==1 else None,
           "pending":pending,"freshness":age,
+          "ds_status":raw.get("ds_status") if model=="kaon_cg3006" and raw.get("ds_status") in ("request","format","empty","unlocked") else None,
           "entities":items,"channels":channel_rows(raw,model),"interfaces":interfaces(raw),
           "measurements":measurements(raw),"events":documents_log(raw),
           "nat_rules":nat_rules(raw) if model!="sagemcom_fast3896" or ((raw.get("network") or {}).get("mode")=="router" and (raw.get("network") or {}).get("bridge_mode")=="OFF") else None,
           "clients":client_snapshot(raw,model,age,pending)})
-    return {"entries":output,"version":"0.6.3"}
+    return {"entries":output,"version":"0.6.4"}
 
 @websocket_api.websocket_command({"type":f"{DOMAIN}/dashboard"})
 @websocket_api.require_admin

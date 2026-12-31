@@ -198,7 +198,20 @@ class KaonClient:
                                             ("modem","get_startup",parse_startup),("network.interface.wan","status",lambda r:parse_interface(r,"wan")),
                                             ("network.interface","dump",parse_network)):
                     out.update(parser(self._optional(path,method)))
-                ds=parse_channels(self._optional("modem","get_downstream"));us=parse_channels(self._optional("modem","get_upstream"),True)
+                try:
+                    downstream = self._ubus("modem", "get_downstream")
+                except KaonError:
+                    downstream = None
+                    out["ds_status"] = "request"
+                ds = parse_channels(downstream)
+                if not ds:
+                    empty = isinstance(downstream, dict) and downstream.get("channels_data") == []
+                    out.setdefault("ds_status", "empty" if empty else "format")
+                    if not empty:
+                        ds = None
+                elif not any(row["locked"] for row in ds):
+                    out["ds_status"] = "unlocked"
+                us = parse_channels(self._optional("modem", "get_upstream"), True)
                 if ds is not None or us is not None:
                     totals=summarize_channels(ds or [],us or [])
                     if ds is None:

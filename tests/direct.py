@@ -153,6 +153,8 @@ async def main():
             answer={"board":{"hostname":"CG3006-001122","board_name":"kaon,cg3000t","model":"Kaonmedia CG3000T"},
                     "get_info":{"class":"CG3006","serial":"TESTDATA","mac":"02:00:00:00:11:22"},
                     "get_downstream":incoming,"get_upstream":outgoing}.get(method,{})
+        if method=="get_downstream":
+            return web.json_response({"jsonrpc":"2.0","id":q["id"],"result":[0,None,{"result":answer}]})
         return web.json_response({"jsonrpc":"2.0","id":q["id"],"result":[0,answer]})
     app=web.Application()
     app.router.add_post("/ubus",ubus)
@@ -236,6 +238,7 @@ async def main():
             calls.clear()
             instance=modem_https()
             sample_https=await asyncio.to_thread(instance.poll)
+            assert sample_https["snr_min"]==35 and sample_https["snr_max"]==37.5 and "ds_status" not in sample_https
             assert sample_https["wifi_24_ssid"]=="testwifi"
             assert sample_https["model"]=="CG3006" and sample_https["identity_ready"]
             assert ("modem","get_downstream") in calls and ("modem","get_upstream") in calls

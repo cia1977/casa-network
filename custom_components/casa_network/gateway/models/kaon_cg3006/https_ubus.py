@@ -141,6 +141,14 @@ class HTTPSModem(KaonClient):
             raise failure("cg_read")
         if result[0]!=0:
             raise failure("cg_read")
+        if group == "modem" and method in ("get_downstream", "get_upstream"):
+            # Some replies wrap channel data or include additional status slots.
+            for part in result[1:]:
+                if not isinstance(part, dict):
+                    continue
+                for body in (part, part.get("result"), part.get("out-body")):
+                    if isinstance(body, dict) and isinstance(body.get("channels_data"), list):
+                        return body
         return result[1] if len(result)>1 else {}
 
     def _drop(self):

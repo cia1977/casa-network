@@ -67,3 +67,26 @@ for(const model of [undefined,'KAON QuantumWide','KAON CG3006']){
 modemPanel.h.panels={'casa-modem':{}};
 modemPanel.draw();
 assert.match(modemPanel.shadowRoot.innerHTML,/href="\/casa-modem"/);
+(async()=>{
+ const p=new ctx.Panel();
+ p.isConnected=true;p.tab=2;p.cfg={sources:{us:'sensor.manual'}};
+ const entry={model:'kaon_cg3006',ds_status:'format',entities:[
+  {domain:'sensor',key:'upstream_channels',entity_id:'sensor.renamed'},
+  {domain:'sensor',key:'us_power_max',entity_id:'sensor.max'},
+  {domain:'sensor',key:'temperature',entity_id:'sensor.modem'}]};
+ const entries=[entry];
+ p.h={panels:{'casa-modem':{}},states:{
+  'sensor.manual':{state:'33'},'sensor.renamed':{state:'6'},
+  'sensor.modem':{state:'79',attributes:{unit_of_measurement:'°C'}}},
+  callWS:async q=>{assert.equal(q.type,'casa_network/dashboard');return {entries}},
+  callApi:async()=>[]};
+ await p.refresh();
+ assert.equal(p.ids.us,'sensor.manual');
+ assert.equal(p.ids.us_count,'sensor.renamed');
+ assert.match(p.shadowRoot.innerHTML,/79 °C/);
+ assert.match(p.shadowRoot.innerHTML,/feldolgozható/);
+ assert.doesNotMatch(p.shadowRoot.innerHTML,/Nincs beállítva/);
+ p.tab=0;await p.refresh();assert.match(p.shadowRoot.innerHTML,/79 °C/);
+ entries.push(entry);await p.refresh();assert.equal(p.ids.us_count,undefined);
+ console.log('OK: CG3006 auto mapping, manual override, missing downstream, multiple modems');
+})().catch(err=>{console.error(err);process.exitCode=1});
