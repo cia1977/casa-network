@@ -5,12 +5,13 @@
         "title": "Casa Network",
         "description": "Select overview for the router and NAS. Add one entry per modem by IP or discovery.",
         "menu_options": {
+          "kaon_https": "KAON CG3006 · HTTPS /ubus",
           "search": "Quick HGW/ONT search",
           "manual": "Casa Modem · Enter IP address",
           "full_search": "Full local network search",
           "reachability": "Check modem reachability",
           "overview": "Casa Network · Overview and Synology",
-          "kaon_pinned": "KAON CG3006 · Sign in with SHA-256 fingerprint"
+          "kaon_pinned": "KAON CG3006 · WebSocket 8000"
         }
       },
       "reauth_confirm": {
@@ -345,8 +346,19 @@
         }
       },
       "kaon_pinned": {
-        "title": "KAON CG3006 · Sign in with SHA-256 fingerprint",
+        "title": "KAON CG3006 · WebSocket 8000",
         "description": "Enter the modem admin password and its independently verified certificate SHA-256 fingerprint. Colons are allowed. Both ports are checked before login.",
+        "data": {
+          "host": "Modem local IPv4",
+          "username": "Username",
+          "password": "Password",
+          "fingerprint": "Certificate · SHA-256",
+          "isolated": "I verified that this is my KAON CG3006 address."
+        }
+      },
+      "kaon_https": {
+        "title": "KAON CG3006 · HTTPS /ubus",
+        "description": "Experimental read-only mode. Enter the local admin password and verified certificate SHA-256 fingerprint. HTTPS port 443 only. Standard ubus login depends on firmware.",
         "data": {
           "host": "Modem local IPv4",
           "username": "Username",
@@ -411,7 +423,12 @@
       "cg_refused_8000": "CG3006 · 8000 · Connection refused.",
       "cg_tls_8000": "CG3006 · 8000 · TLS handshake failed.",
       "cg_connection_8000": "CG3006 · 8000 · Connection failed or closed.",
-      "cg_admin_required": "This CG3006 connection supports the admin username."
+      "cg_admin_required": "This CG3006 connection supports the admin username.",
+      "cg_http_status": "The /ubus endpoint did not return HTTP 200.",
+      "cg_json": "Unexpected JSON-RPC response.",
+      "cg_session": "No standard ubus session returned. Firmware may use a different login.",
+      "cg_read": "HTTPS login succeeded but the identity request failed.",
+      "cg_identity": "HTTPS login succeeded but device identity could not be verified."
     },
     "abort": {
       "already_configured": "This modem or IP is already configured. Remove the old entry first.",
@@ -438,7 +455,12 @@
       "cg_timeout_8000": "CG3006 · 8000 · Connection timed out.",
       "cg_refused_8000": "CG3006 · 8000 · Connection refused.",
       "cg_tls_8000": "CG3006 · 8000 · TLS handshake failed.",
-      "cg_connection_8000": "CG3006 · 8000 · Connection failed or closed."
+      "cg_connection_8000": "CG3006 · 8000 · Connection failed or closed.",
+      "cg_http_status": "The /ubus endpoint did not return HTTP 200.",
+      "cg_json": "Unexpected JSON-RPC response.",
+      "cg_session": "No standard ubus session returned. Firmware may use a different login.",
+      "cg_read": "HTTPS login succeeded but the identity request failed.",
+      "cg_identity": "HTTPS login succeeded but device identity could not be verified."
     },
     "progress": {
       "full_scanning": "Searching the chosen local subnet for modems, up to 60 seconds…"

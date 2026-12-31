@@ -67,9 +67,14 @@ async def _validated_trust(hass,model,host,pin=None,observed=None):
     return await hass.async_add_executor_job(first_use_pin,host,observed)
 
 
+async def _entry_login(hass,entry,host,user,password,trust):
+    kwargs={"cg_https":True} if entry.data.get("cg_https") else {}
+    return await authenticate(hass,entry_model(entry),host,user,password,trust,**kwargs)
+
+
 def _error(err):
     detail=getattr(err,"cg_detail",None)
-    if detail in ("cg_upgrade","cg_login_timeout") or detail in {
+    if detail in ("cg_upgrade","cg_login_timeout","cg_http_status","cg_json","cg_session","cg_read","cg_identity") or detail in {
         f"cg_{reason}_{port}" for reason in ("timeout","tls","refused","connection","pin") for port in (443,8000)
     }:
         return detail
@@ -351,7 +356,13 @@ class TelekomConfigFlow:
                 vol.Required(CONF_PASSWORD):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             }),description_placeholders={"host":host,"model":MODELS.get(previous.model,"FGA2233 / FGA2235 (SRP)")},errors=errors)
 
+    async def async_step_kaon_https(self, user_input=None):
+        return await self._kaon_form(user_input, True)
+
     async def async_step_kaon_pinned(self, user_input=None):
+        return await self._kaon_form(user_input, False)
+
+    async def _kaon_form(self, user_input, https):
         errors={}
         defaults=user_input or {}
         if user_input is not None:
@@ -372,8 +383,10 @@ class TelekomConfigFlow:
                 self._selected="kaon_cg3006"
                 self._full_selected=None
                 self._initial=(host,username,defaults["password"],Evidence(frozenset()))
+                if https:
+                    return await self._finish_initial(verified_pin=pin, cg_https=True)
                 return await self._finish_initial(verified_pin=pin)
-        return self.async_show_form(step_id="kaon_pinned",errors=errors,data_schema=vol.Schema({
+        return self.async_show_form(step_id="kaon_https" if https else "kaon_pinned",errors=errors,data_schema=vol.Schema({
             vol.Required("host",default=defaults.get("host","")):str,
             vol.Required("username",default="admin"):str,
             vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
@@ -436,7 +449,7 @@ class TelekomConfigFlow:
         return self.async_show_form(step_id="isolated_modem",data_schema=vol.Schema({vol.Required("isolated",default=False):bool}),
             errors={"base":"isolation_required"} if user_input is not None else {})
 
-    async def _finish_initial(self, *, verified_pin=None):
+    async def _finish_initial(self, *, verified_pin=None, cg_https=False):
         host,user,password,evidence=self._initial
         selected=self._selected
         self._support_hint=selected;self._support_stage="binding"
@@ -458,7 +471,7 @@ class TelekomConfigFlow:
             else:
                 trust=await _validated_trust(self.hass,selected,host,observed=evidence.fingerprint)
             self._support_stage="authentication"
-            binding=await authenticate(self.hass,selected,host,user,password,trust)
+            binding=await authenticate(self.hass,selected,host,user,password,trust,**({"cg_https":True} if cg_https else {}))
             self._support_stage="binding"
             await self.async_set_unique_id(binding.identifier)
             self._abort_if_unique_id_configured()
@@ -523,7 +536,7 @@ class TelekomConfigFlow:
                 # An HTTP marker change is not silently accepted on reauth.
                 if model in HTTP and trust!=entry.data.get("identity"):
                     raise PinChanged()
-                binding=await authenticate(self.hass,model,host,user,password,trust)
+                binding=await _entry_login(self.hass,entry,host,user,password,trust)
                 if not same_binding(binding,entry):raise WrongDevice()
                 await self.async_set_unique_id(binding.identifier)
                 self._abort_if_unique_id_mismatch()
@@ -595,7 +608,7 @@ class TelekomConfigFlow:
             description_placeholders={"fingerprint":self._new_trust,"host":self._pending[0]},errors=errors)
 
     async def _finish_reconfigure(self,entry,host,user,password,trust):
-        binding=await authenticate(self.hass,entry_model(entry),host,user,password,trust)
+        binding=await _entry_login(self.hass,entry,host,user,password,trust)
         if not same_binding(binding,entry):raise WrongDevice()
         await self.async_set_unique_id(binding.identifier)
         self._abort_if_unique_id_mismatch()
@@ -686,7 +699,7 @@ def _namespaced_options(cls,model):
             host,user,password,trust=self._unified_reconnect
             self._unified_reconnect=None
             try:
-                binding=await authenticate(self.hass,model,host,user,password,trust)
+                binding=await _entry_login(self.hass,entry,host,user,password,trust)
                 if not same_binding(binding,entry):return self.async_abort(reason="reconnect_failed")
                 options=dict(entry.options);options.pop("factory_reset_pending",None)
                 self.hass.config_entries.async_update_entry(entry,data={**entry.data,**entry_data(binding,host,user,password)},options=options)

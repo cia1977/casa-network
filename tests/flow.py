@@ -115,6 +115,13 @@ async def check():
         with patch.object(f,"async_step_customer_contact",new_callable=AsyncMock):
             await f.async_step_kaon_pinned({**pinned,"password":" demo! "})
         login.assert_awaited_once_with(f.hass,"kaon_cg3006","10.0.0.2","admin"," demo! ","a0"*32)
+    assert "kaon_https" in menu["menu_options"]
+    with patch.object(gateway_flow,"authenticate",new_callable=AsyncMock) as login:
+        login.return_value=Obj(identifier="sample",model="kaon_cg3006",data={"cg_https":True})
+        with patch.object(f,"async_step_customer_contact",new_callable=AsyncMock):
+            await f.async_step_kaon_https(pinned)
+        login.assert_awaited_once_with(f.hass,"kaon_cg3006","10.0.0.2","admin","test","a0"*32,cg_https=True)
+        assert f._customer_pending[3]["cg_https"] is True
     for reason in ("cg_pin_443","cg_pin_8000","cg_timeout_8000","cg_login_timeout"):
         error=Exception()
         error.cg_detail=reason

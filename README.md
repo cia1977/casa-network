@@ -12,6 +12,14 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 4. A Casa Network **Beállítás** gombjával csoportonként válaszd ki és mentsd az adatforrásokat. Frissítsd a böngészőt, majd nyisd meg a Casa Network oldalsávot.
 
 
+## KAON CG3006 · HTTPS /ubus
+
+Új, választható, kísérleti mód a HTTPS-en JSON-RPC-t használó CG3006 modemekhez. Csak állapotot olvas. A 443-as porton ellenőrzi a megadott tanúsítványt, majd szabványos ubus munkamenetet kér. A WebSocket mód külön választható. A két mód között nincs automatikus váltás.
+
+Frissítés és a Home Assistant újraindítása után válaszd a **Beállítások → Eszközök és szolgáltatások → Casa Network → Szolgáltatás hozzáadása → KAON CG3006 · HTTPS /ubus** lehetőséget. Add meg a modem helyi IPv4-címét, admin felhasználónevét, saját jelszavát és a helyi modemoldalon ellenőrzött SHA-256 tanúsítvány-ujjlenyomatot. Böngészős munkamenet-azonosító nem szükséges.
+
+Az útvonal és az adatlekérdezés formátuma a gyári felületen megfigyelhető. A szabványos session.login és a DOCSIS-hívások működését csak helyi szimulátorral ellenőriztük. A szolgáltatói firmware eltérhet. A már működő bejegyzéseket a frissítés nem állítja át.
+
 ## Casa Modem · kilenc támogatott modell
 
 A Casa Network most már a [poli27 magyar modemprojekt](https://github.com/poli27/Magyar-Telekom-hgw-ont/tree/6cd0a5442c1bfee0ac9b1c2073f0406a2c105f4b) kilenc eszközillesztőjét, beállítófelületét és modemnézetét tartalmazza. A Casa Modem külön adminisztrátori oldalon jelenik meg, sötét üvegkártyákkal és arany kiemelésekkel. Az elérhető vezérlők modellenként és firmware-enként változnak. Egyes vezérlők hálózati beállításokat módosíthatnak.

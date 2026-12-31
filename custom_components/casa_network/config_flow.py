@@ -19,7 +19,7 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         if user_input is not None:
             return await self.async_step_manual(user_input)
-        choices = ["kaon_pinned", "manual", "search", "full_search", "reachability"]
+        choices = ["kaon_https", "kaon_pinned", "manual", "search", "full_search", "reachability"]
         if not any("modem_model" not in e.data for e in self.hass.config_entries.async_entries(DOMAIN)):
             choices.insert(0, "overview")
         return self.async_show_menu(step_id="user", menu_options=choices)

@@ -125,7 +125,31 @@ async def main():
             await ws.ping(b"cg3006")
             await ws.send_json({"id":obj["id"],"result":resp,"jsonrpc":"2.0"})
         return ws
+    calls=[]
+    async def ubus(req):
+        q=await req.json()
+        assert q["method"]=="call" and q["jsonrpc"]=="2.0"
+        sid,obj,method,args=q["params"]
+        calls.append((obj,method))
+        assert sid==("0"*32 if method=="login" else "c"*32)
+        if method=="login":
+            assert args=={"username":"admin","password":"demo"}
+            if mode.get("reject"):
+                return web.json_response({"id":q["id"],"result":[6],"jsonrpc":"2.0"})
+            if mode.get("redirect"):
+                raise web.HTTPFound("/")
+            answer={"ubus_rpc_session":"c"*32}
+        elif obj=="uci":
+            section=args["section"]
+            assert args=={"config":"wireless","section":section,"type":"wifi-iface"}
+            answer={"values":{"device":"radio"+section[-1],"ifname":"wl"+section[-1],"ssid":"testwifi","key":"DO_NOT_EXPORT"}}
+        else:
+            answer={"board":{"hostname":"CG3006-001122","board_name":"kaon,cg3000t","model":"Kaonmedia CG3000T"},
+                    "get_info":{"class":"CG3006","serial":"TESTDATA","mac":"02:00:00:00:11:22"},
+                    "get_downstream":incoming,"get_upstream":outgoing}.get(method,{})
+        return web.json_response({"jsonrpc":"2.0","id":q["id"],"result":[0,answer]})
     app=web.Application()
+    app.router.add_post("/ubus",ubus)
     app.router.add_get("/socket",websocket)
     app.router.add_get("/",landing)
     app.router.add_post("/webapi/{path}",api)
@@ -163,6 +187,36 @@ async def main():
             sys.modules["gateway_kaon"]=module
             api=import_module("gateway_kaon.api")
             driver=import_module("gateway_kaon.transport")
+            https=import_module("gateway_kaon.https_ubus")
+            def modem_https(fp=pin):
+                return https.HTTPSModem("10.0.0.1","admin","demo",fp)
+            try:
+                await asyncio.to_thread(modem_https("00"*32).poll)
+            except api.CertificateError:
+                assert not calls
+            else:
+                raise AssertionError("Certificate mismatch ignored")
+            for flag,err in (("reject",api.AuthenticationError),("redirect",api.KaonError)):
+                mode[flag]=True
+                calls.clear()
+                try:
+                    await asyncio.to_thread(modem_https().poll)
+                except err:
+                    assert calls==[("session","login")]
+                else:
+                    raise AssertionError(flag)
+                del mode[flag]
+            calls.clear()
+            instance=modem_https()
+            sample_https=await asyncio.to_thread(instance.poll)
+            assert sample_https["wifi_24_ssid"]=="testwifi"
+            assert sample_https["model"]=="CG3006" and sample_https["identity_ready"]
+            assert ("modem","get_downstream") in calls and ("modem","get_upstream") in calls
+            assert calls[-1]==("session","destroy") and not instance._sid
+            assert "DO_NOT_EXPORT" not in repr(sample_https) and "c"*32 not in repr(sample_https)
+            assert set(ports)=={443} and not accesses
+            ports.clear()
+            print("OK: HTTPS ubus, session lifecycle, Wi-Fi, DOCSIS, TLS pin, rejection, no redirect or WSS")
             real_tls=driver.tls_socket
             for port_to_fail in (443,8000):
                 def alternate(host,port,expected=None):

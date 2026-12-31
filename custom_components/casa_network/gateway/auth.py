@@ -88,7 +88,7 @@ def _srp(host,user,password,pin,selected):
         client.logout()
 
 
-def _sync_bind(model, host, user, password, trust):
+def _sync_bind(model, host, user, password, trust, cg_https=False):
     if model in SRP or model=="srp":
         return _srp(host,user,password,trust,None if model=="srp" else model)
     api=adapter(model,"api")
@@ -102,10 +102,11 @@ def _sync_bind(model, host, user, password, trust):
                 raise WrongModel("Unexpected CG3000 hardware identity")
             return _binding(model,result.get("serial"),cm_mac=_mac(result.get("cm_mac")),fingerprint=trust)
         if model=="kaon_cg3006":
-            client=api.KaonClient(host,user,password,trust)
+            cls=adapter(model,"https_ubus").HTTPSModem if cg_https else api.KaonClient
+            client=cls(host,user,password,trust)
             client._login()
             result=client._identity(require_ready=True)
-            return _binding(model,result.get("device_id"),cm_mac=_mac(result.get("cm_mac")),cm_serial=result.get("serial"),fingerprint=trust)
+            return _binding(model,result.get("device_id"),cm_mac=_mac(result.get("cm_mac")),cm_serial=result.get("serial"),fingerprint=trust,**({"cg_https":True} if cg_https else {}))
         if model=="kaon_pg2380g":
             client=api.KaonClient(host,user,password,trust)
             client._login()
@@ -143,7 +144,7 @@ def _sync_bind(model, host, user, password, trust):
             except Exception:pass
 
 
-async def authenticate(hass, model, host, username, password, trust):
+async def authenticate(hass, model, host, username, password, trust, *, cg_https=False):
     if model not in MODELS and model!="srp" or not private_ipv4(host) or not username or not password:
         raise BindingError("Invalid modem setup")
     if model=="sagemcom_fast3896":
@@ -162,6 +163,8 @@ async def authenticate(hass, model, host, username, password, trust):
         # Prefer serial; not using an IP address as identity. MAC if native firmware omits serial.
         ident=info.get("SerialNumber") or info.get("MACAddress")
         return _binding(model,ident,fingerprint=trust)
+    if cg_https and model=="kaon_cg3006":
+        return await hass.async_add_executor_job(_sync_bind,model,host,username,password,trust,True)
     return await hass.async_add_executor_job(_sync_bind,model,host,username,password,trust)
 
 

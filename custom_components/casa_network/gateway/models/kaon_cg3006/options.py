@@ -30,7 +30,7 @@ class KaonOptionsFlow(OptionsFlow):
 
     async def async_step_init(self,user_input=None) -> ConfigFlowResult:
         choices=["interval","reconnect"]
-        if not self.config_entry.options.get(CONF_RESET_PENDING):
+        if not getattr(self.config_entry,"data",{}).get("cg_https") and not self.config_entry.options.get(CONF_RESET_PENDING):
             choices += ["wifi_24","wifi_5","reboot","factory_reset"]
         return self.async_show_menu(step_id="init",menu_options=choices)
 
