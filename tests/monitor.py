@@ -67,3 +67,25 @@ assert d.suggestions(devices,240)
 d.observe(up,None,360)
 assert not d.suggestions(devices,360)
 print('OK: discovery, ordering, ambiguity, activity, errors and disconnects')
+
+def simulate(duplicate=False, flat=False):
+    m=lib["TrafficMatch"]()
+    tx=rx=0
+    for i in range(13):
+        a,b=(5,5) if flat else (4+i*i%17, 7+i*5%13)
+        tx+=a*120
+        rx+=b*120
+        rows=[dict(port=1,enabled=True,speed=1000,tx=tx,rx=rx)]
+        if duplicate:
+            rows.append(dict(rows[0],port=2))
+        m.observe(rows,{'a':(a,b)},i*120)
+        if i<12:assert not m.results
+    return m
+m=simulate()
+assert m.combine([],devices,1440)==[dict(port=1,mac="a",reason="traffic")]
+assert m.combine([],[],1440)==[]
+assert m.combine([dict(port=2,mac="a")],devices,1440)==[dict(port=2,mac="a")]
+assert not simulate(True).results and not simulate(flat=True).results
+m.observe([],None,1560)
+assert not m.results and m.state=="missing"
+print("OK: existing connections, no duplicates, stale data and flat traffic")

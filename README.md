@@ -94,3 +94,5 @@ A [0.7.0 beállítási útmutatója](notes/v0.7.0.md) tartalmazza a TL-SG1024DE 
 A **Router** melletti **Switch** fülön kézzel párosíthatod a portokat az SRM vezetékes klienseivel. [IP-címek és párosítás](notes/v0.7.2.md)
 
 Az [automatikus felderítés](notes/v0.7.3.md) az új kapcsolatok alapján tesz jóváhagyható javaslatokat.
+
+A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat javaslatot. Az SRM lekérdezéshez használt nyilvános referencia az [aerialls/synology-srm](https://github.com/aerialls/synology-srm) projekt.

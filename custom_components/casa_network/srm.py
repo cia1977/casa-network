@@ -1,5 +1,7 @@
 """Small SRM 1.3 HTTPS client. Only login, read-only get calls and logout."""
 import asyncio
+from time import monotonic
+from collections import deque
 import ipaddress
 import math
 import re
@@ -114,6 +116,8 @@ class Router:
         self.auth = dict(api="SYNO.API.Auth", version="3", session="CasaNetwork"+token_hex(4))
         self.sid = None
         self.blocked = None
+        self.track_packets = False
+        self.packet_samples = deque(maxlen=6)
 
     async def post(self, http, path, **fields):
         async with http.post(self.base + path, data=fields, ssl=True,
@@ -126,10 +130,39 @@ class Router:
                 raise Failure("response")
             return body
 
+    async def read_packets(self, session):
+        # Optional SRM live counters. Retain no application/protocol details.
+        async with asyncio.timeout(3):
+            msg = await self.post(session, "entry.cgi", api="SYNO.Core.NGFW.Traffic",
+                                  version="1", method="get", mode="net_l7",
+                                  interval="live", _sid=self.sid)
+        if not msg["success"] or not isinstance(msg.get("data"), list):
+            return
+        allowed = {c["mac"] for c in self.wired}
+        values = {}
+        for row in msg["data"]:
+            if not isinstance(row, dict):
+                continue
+            mac = str(row.get("deviceID","")).upper().replace("-",":")
+            pair = row.get("download_packets"), row.get("upload_packets")
+            if mac in allowed and all(type(n) in (float,int) and 0 <= n < 2**53 for n in pair):
+                values[mac] = pair
+        if values:
+            self.packet_samples.append((monotonic(),values))
+
+    def take_packets(self):
+        recent = [v for t,v in self.packet_samples if monotonic()-t <= 150]
+        self.packet_samples.clear()
+        if not recent:
+            return {}
+        return {mac: tuple(sum(x[mac][i] for x in recent)/len(recent) for i in (0,1))
+                for mac in set.intersection(*(set(x) for x in recent))}
+
     async def sample(self):
         if self.blocked:
             raise Failure(self.blocked)
         try:
+            start = monotonic()
             async with asyncio.timeout(25), aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
                 for attempt in range(2):
                     if not self.sid:
@@ -157,6 +190,9 @@ class Router:
                         if not data:
                             raise Failure("no_data")
                         self.wired = wired_clients(parts)
+                        if self.track_packets and self.wired and monotonic()-start < 21:
+                            with suppress(Failure, aiohttp.ClientError, TimeoutError, ValueError, TypeError):
+                                await self.read_packets(session)
                         return data
                 raise Failure("session")
         except aiohttp.ClientSSLError:

@@ -71,7 +71,9 @@ async def read_ports(settings):
 
 
 class Ports:
-    def __init__(self, settings, clients=lambda: None):
+    def __init__(self, settings, clients=lambda: None, traffic=lambda: None):
+        self.traffic = traffic
+        self.match = TrafficMatch()
         self.clients = clients
         self.discovery = PortDiscovery()
         self.settings=settings
@@ -85,10 +87,13 @@ class Ports:
             try:
                 rows=await read_ports(self.settings)
             except SwitchError as err:
+                self.match = TrafficMatch()
                 self.discovery = PortDiscovery()
                 self.snapshot={**self.snapshot,"error":str(err)}
                 return
-            self.discovery.observe(rows, self.clients(), monotonic())
+            clients = self.clients()
+            self.discovery.observe(rows, clients, monotonic())
+            self.match.observe(rows, self.traffic() if clients else None, monotonic())
             stamp=datetime.now(timezone.utc).isoformat()
             events=list(self.snapshot["events"])
             for old,new in zip(self.snapshot["ports"],rows):
@@ -150,3 +155,78 @@ class PortDiscovery:
         active = {c["mac"] for c in clients}
         return [dict(port=p, mac=mac) for p,(mac,start) in self.matches.items()
                 if mac in active and now-start <= 3600]
+
+
+class TrafficMatch:
+    """Compare directional packet-rate changes, never infer from a single spike."""
+    minimum = 12
+
+    def __init__(self):
+        self.samples = []
+        self.previous = None
+        self.state = "starting"
+        self.results = []
+
+    def observe(self, rows, packets, now):
+        self.results = []
+        if not packets:
+            self.samples.clear()
+            self.previous = None
+            self.state = "missing"
+            return
+        ports = {r["port"]: (r["tx"], r["rx"]) for r in rows if r["speed"] and r["enabled"]}
+        previous = self.previous
+        self.previous = (ports, now)
+        self.state = "collecting"
+        if not previous or not 60 <= now - previous[1] <= 180:
+            self.samples.clear()
+            return
+        old, stamp = previous
+        rates = {}
+        for port in old.keys() & ports.keys():
+            delta = [v-u for u,v in zip(old[port],ports[port])]
+            if min(delta) >= 0:
+                rates[port] = tuple(x/(now-stamp) for x in delta)
+        self.samples = (self.samples + [(rates, packets)])[-self.minimum:]
+        if len(self.samples) < self.minimum:
+            return
+        self.state = "ready"
+        stable = set.intersection(*(set(p) for p,_ in self.samples))
+        devices = set.intersection(*(set(d) for _,d in self.samples))
+        scores = {}
+        for port in stable:
+            for mac in devices:
+                pair = [self.correlation([p[port][i] for p,_ in self.samples],
+                                         [d[mac][i] for _,d in self.samples]) for i in (0,1)]
+                scores[port,mac] = min(pair)
+        for (port,mac), score in scores.items():
+            if score < .90:
+                continue
+            if any(other > score-.12 for (p,m),other in scores.items()
+                   if (p==port) != (m==mac)):
+                continue
+            self.results.append(dict(port=port, mac=mac, reason="traffic"))
+
+    @staticmethod
+    def correlation(a,b):
+        if min(max(a),max(b)) < 3:
+            return 0
+        # The match must survive removal of any single interval.
+        lowest = 1
+        for skip in range(len(a)):
+            x,y = a[:skip]+a[skip+1:], b[:skip]+b[skip+1:]
+            u,v = sum(x)/len(x),sum(y)/len(y)
+            xx,yy = sum((z-u)**2 for z in x),sum((z-v)**2 for z in y)
+            if min(xx,yy) <= 0 or xx < len(x)*(.15*u)**2 or yy < len(y)*(.15*v)**2:
+                return 0
+            lowest = min(lowest,sum((r-u)*(s-v) for r,s in zip(x,y))/(xx*yy)**.5)
+            if lowest < .75:
+                return 0
+        return lowest
+
+    def combine(self, links, clients, now):
+        if not clients or not self.previous or now-self.previous[1]>180:
+            return links
+        active = {c["mac"] for c in clients}
+        return links + [r for r in self.results if r["mac"] in active and
+                        not any(l["port"]==r["port"] or l["mac"]==r["mac"] for l in links)]

@@ -83,6 +83,9 @@ async def main():
         if mode["expire"]:
             mode["expire"]=False
             return web.json_response({"success":False,"error":{"code":106}})
+        if body["api"]=="SYNO.Core.NGFW.Traffic":
+            assert body["interval"]=="live" and body["mode"]=="net_l7"
+            return web.json_response({"success":True,"data":[dict(deviceID="02:aa:00:00:00:01",download_packets=15,upload_packets=7)]})
         k=next(k for k,(api,_) in READS.items() if api==body["api"])
         return web.json_response({"success":True,"data":payload[k]})
     async def landing(req):
@@ -380,6 +383,12 @@ async def main():
         c=client()
         assert await c.sample()==parse(payload)
         assert await c.sample()==parse(payload)
+        assert c.take_packets()=={}
+        c.track_packets=True
+        payload["devices"]["devices"][1]["mac"]="02:AA:00:00:00:01"
+        assert await c.sample()==parse(payload)
+        assert c.take_packets()=={"02:AA:00:00:00:01":(15,7)}
+        assert c.take_packets()=={}
         assert log.count("login")==1
         mode["expire"]=True
         assert await c.sample()==parse(payload)

@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.7.3.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.7.4.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -19,7 +19,7 @@ with sync_playwright() as pw:
       const days=Array.from({length:30},(_,i)=>({date:'2026-12-'+String(i+1).padStart(2,'0'),avg:78.5,low:77,high:80,count:5}));
       p.panel={config:{sources:{}}};
       p.hass={panels:{'casa-modem':{}},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},callApi:async()=>[],callWS:async q=>q.type==='casa_network/ports'?
-        {suggestions:[{port:12,mac:"02:11:22:33:44:66"},{port:2,mac:"02:11:22:33:44:55"}],clients:[{mac:"02:11:22:33:44:55",name:"Teszt <NAS>",ip:"192.168.1.20"},{mac:"02:11:22:33:44:66",name:"Printer",ip:"192.168.1.42"}],ports:Array.from({length:24},(_,i)=>({port:i+1,speed:i%2?1000:100,enabled:true,tx:1,rx:2,tx_bad:0,rx_bad:0})),time:new Date().toISOString(),events:[]}:
+        {traffic:{state:"ready",count:12,minimum:12},suggestions:[{port:12,reason:"traffic",mac:"02:11:22:33:44:66"},{port:2,mac:"02:11:22:33:44:55"}],clients:[{mac:"02:11:22:33:44:55",name:"Teszt <NAS>",ip:"192.168.1.20"},{mac:"02:11:22:33:44:66",name:"Printer",ip:"192.168.1.42"}],ports:Array.from({length:24},(_,i)=>({port:i+1,speed:i%2?1000:100,enabled:true,tx:1,rx:2,tx_bad:0,rx_bad:0})),time:new Date().toISOString(),events:[]}:
         {entries:[{entry_id:'m',title:'Tesztmodem',freshness:{status:'fresh'},model_name:'KAON',model:'kaon_cg3006',thermal:{limit:80,days},entities:[{domain:'sensor',key:'temperature',entity_id:'sensor.m'}]}]}};
     }""")
     page.get_by_text("Kábelmodem",exact=True).click()
@@ -45,6 +45,7 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.ports.ports[23].speed=0;p.draw()}""")
     assert "192.168.1.22" not in tile.inner_text()
     page.locator('[data-discover]').click()
+    page.get_by_text("12. port · Hasonló forgalom",exact=True).wait_for(timeout=3000)
     assert page.locator('[data-approve="2"]').count()==0
     assert "192.168.1.42" not in page.locator('[data-port="12"]').inner_text()
     page.locator('[data-approve="12"]').click()

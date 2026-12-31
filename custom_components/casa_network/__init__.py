@@ -78,7 +78,9 @@ async def async_setup_entry(hass, entry):
                 return getattr(poller.router, "wired", None)
             return None
 
-        ports = Ports(entry.data["tplink"], clients)
+        if poller:
+            poller.router.track_packets = True
+        ports = Ports(entry.data["tplink"], clients, poller.router.take_packets if poller else lambda: None)
         entry.runtime_data["tplink"] = ports
         entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=120)))
         hass.async_create_task(ports.refresh())
@@ -94,8 +96,12 @@ def ws_ports(hass,connection,msg):
         if isinstance(runtime,dict) and runtime.get("tplink") and entry.data.get("tplink"):
             switch = runtime["tplink"]
             clients = switch.clients()
+            now = monotonic()
+            links = switch.discovery.suggestions(clients, now)
             connection.send_result(msg["id"], {**switch.snapshot,
-                "suggestions": switch.discovery.suggestions(clients, monotonic()),
+                "traffic": dict(state=switch.match.state, count=len(switch.match.samples),
+                                minimum=switch.match.minimum),
+                "suggestions": switch.match.combine(links, clients, now),
                 "clients": clients, "switch_id": entry.entry_id})
             return
     connection.send_result(msg["id"],{})
