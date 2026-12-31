@@ -64,6 +64,22 @@ const modemKeys={
  downstream_channels:'ds_count',upstream_channels:'us_count'
 };
 const reception=['ds_count','ds','snr','errors'];
+function readReason(code){
+ if(typeof code!=='string')return '';
+ const known={
+  cg_timeout_443:'Lejárt a válaszidő.',cg_connection_443:'Megszakadt a HTTPS-kapcsolat.',
+  cg_pin_443:'A tanúsítvány ujjlenyomata eltér.',cg_tls_443:'TLS-kapcsolati hiba.',
+  cg_refused_443:'A modem elutasította a kapcsolatot.',cg_data_empty:'Üres válasz.',
+  cg_data_html:'A modem weboldalt küldött.',cg_data_gzip:'Sérült tömörített válasz.',
+  cg_data_syntax:'Hiányos vagy hibás JSON.',cg_data_shape:'Hiányzik az eredmény.',
+  cg_data_large:'Túl nagy válasz.',cg_data_id:'Hibás vagy hiányzó kérésazonosító.',
+  cg_data_version:'Eltérő JSON-RPC-verzió.',channel_shape:'Ismeretlen csatornaválasz.',
+  rpc_error:'JSON-RPC hiba.'
+ };
+ if(Object.hasOwn(known,code))return ' '+known[code];
+ const match=/^(http|ubus|rpc)_(-?[0-9]{1,5})$/.exec(code);
+ return match?' '+({http:'HTTP',ubus:'ubus',rpc:'JSON-RPC'})[match[1]]+' hibakód '+match[2]+'.':'';
+}
 const dsNotes={
  request:'A letöltési csatornák lekérése sikertelen volt.',
  format:'A letöltési csatornák válasza nem tartalmazott feldolgozható csatornalistát.',
@@ -91,7 +107,7 @@ class CasaNetwork extends HTMLElement{
   }
   if(token!==this.seq)return;
   this.autoModem={};this.kaon=Boolean(entry);
-  this.dsNote=entry && Object.hasOwn(dsNotes,entry.ds_status)?dsNotes[entry.ds_status]:'';
+  this.dsNote=entry && Object.hasOwn(dsNotes,entry.ds_status)?dsNotes[entry.ds_status]+readReason(entry.ds_reason):'';
   for(const item of entry?.entities||[]){
    if(item.domain==='sensor' && Object.hasOwn(modemKeys,item.key) && item.entity_id?.startsWith('sensor.'))
     this.autoModem[modemKeys[item.key]]=item.entity_id;
@@ -210,7 +226,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i]))];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.6.5 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.6.6 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${['Áttekintés','Router','Kábelmodem','Rendszer'].map((n,i)=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note">${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. <a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a></p></main>`;
   if(focus)this.shadowRoot.querySelector(focus.key?'[data-key="'+focus.key+'"]':'[aria-pressed=true]')?.focus({preventScroll:true})
  }

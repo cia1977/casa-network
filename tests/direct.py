@@ -154,6 +154,12 @@ async def main():
                     "get_info":{"class":"CG3006","serial":"TESTDATA","mac":"02:00:00:00:11:22"},
                     "get_downstream":incoming,"get_upstream":outgoing}.get(method,{})
         if method=="get_downstream":
+            if mode.get("ds_case"):
+                case=mode.pop("ds_case")
+                if case=="http":return web.Response(status=503)
+                if case=="rpc":return web.json_response({"jsonrpc":"2.0","id":q["id"],"error":{"code":-32001,"message":"DO_NOT_EXPORT"}})
+                value={"bare":[answer],"deny":[6,answer],"timeout":[7]}[case]
+                return web.json_response({"jsonrpc":"2.0","id":q["id"],"result":value})
             if mode.get("ds_failures"):
                 mode["ds_failures"]-=1
                 return web.Response(body=b"")
@@ -259,6 +265,15 @@ async def main():
                     assert sample["snr_min"]==35
                 else:
                     assert sample["ds_status"]=="request" and "snr_min" not in sample
+                    assert sample["ds_reason"]=="cg_data_empty"
+            for case, count, reason in (("http",2,None),("timeout",2,None),("bare",1,None),("deny",1,"ubus_6"),("rpc",1,"rpc_-32001")):
+                calls.clear()
+                mode["ds_case"]=case
+                sample=await asyncio.to_thread(instance.poll)
+                assert calls.count(("modem","get_downstream"))==count
+                assert calls.count(("kaonsessionhelper","login"))==1
+                assert sample.get("ds_reason")==reason and "DO_NOT_EXPORT" not in repr(sample)
+                assert ("snr_min" in sample)==(reason is None)
             ports.clear()
             print("OK: HTTPS ubus, session lifecycle, Wi-Fi, DOCSIS, TLS pin, rejection, no redirect or WSS")
             real_tls=driver.tls_socket

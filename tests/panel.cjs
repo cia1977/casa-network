@@ -101,3 +101,6 @@ missing.history['sensor.signal']=[time(Date.now()-90000000,'7.4')];
 assert.match(missing.metric('ds'),/Nincs adat/);
 missing.h.states['sensor.signal'].state='8';
 assert.doesNotMatch(missing.metric('ds'),/Korábbi adat/);
+assert.match(ctx.readReason('http_503'),/HTTP hibakód 503/);
+assert.match(ctx.readReason('rpc_-32001'),/JSON-RPC hibakód -32001/);
+assert.equal(ctx.readReason('untrusted message'),'');

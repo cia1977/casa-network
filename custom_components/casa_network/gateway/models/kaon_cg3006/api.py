@@ -200,7 +200,14 @@ class KaonClient:
                     out.update(parser(self._optional(path,method)))
                 try:
                     downstream = self._ubus("modem", "get_downstream")
-                except KaonError:
+                except KaonError as err:
+                    detail = getattr(err, "cg_detail", None)
+                    if isinstance(detail, str) and re.fullmatch(
+                        r"http_[1-5][0-9]{2}|ubus_[0-9]{1,3}|rpc_(?:error|-?[0-9]{1,5})|channel_shape|"
+                        r"cg_(?:(?:timeout|connection|pin|tls|refused)_443|data_(?:empty|html|gzip|syntax|shape|large|id|version))",
+                        detail,
+                    ):
+                        out["ds_reason"] = detail
                     downstream = None
                     out["ds_status"] = "request"
                 ds = parse_channels(downstream)

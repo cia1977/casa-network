@@ -104,6 +104,8 @@ class HTTPSModem(KaonClient):
             response = self._conn.getresponse()
             if response.status in (401,403) and login:
                 raise AuthenticationError("Login rejected")
+            if response.status != 200 and method == "get_downstream":
+                raise failure(f"http_{response.status}")
             if response.status != 200:
                 raise failure("cg_http_status")
             raw = response.read(MAX_BODY+1)
@@ -137,18 +139,28 @@ class HTTPSModem(KaonClient):
             if not isinstance(result, dict):
                 raise failure(reason)
             return result
-        if reply.get("error") or not isinstance(result,list) or not result or type(result[0]) is not int:
-            raise failure("cg_read")
-        if result[0]!=0:
-            raise failure("cg_read")
         if group == "modem" and method in ("get_downstream", "get_upstream"):
-            # Some replies wrap channel data or include additional status slots.
-            for part in result[1:]:
+            error = reply.get("error")
+            if error is not None:
+                code = error.get("code") if isinstance(error, dict) else None
+                raise failure(f"rpc_{code}" if type(code) is int and abs(code)<=99999 else "rpc_error")
+            if not isinstance(result, list) or not result:
+                raise failure("channel_shape")
+            # The web UI locates the first data object. Respect explicit failure codes.
+            if type(result[0]) is int and result[0] != 0:
+                code = result[0]
+                raise failure(f"ubus_{code}" if 0 < code <= 255 else "channel_shape")
+            if not isinstance(result[0], dict) and type(result[0]) is not int:
+                raise failure("channel_shape")
+            for part in result:
                 if not isinstance(part, dict):
                     continue
                 for body in (part, part.get("result"), part.get("out-body")):
                     if isinstance(body, dict) and isinstance(body.get("channels_data"), list):
                         return body
+            return {}
+        if reply.get("error") or not isinstance(result,list) or not result or type(result[0]) is not int or result[0]!=0:
+            raise failure("cg_read")
         return result[1] if len(result)>1 else {}
 
     def _drop(self):
@@ -204,20 +216,24 @@ class HTTPSModem(KaonClient):
         if (path,method) not in _READS or args not in (None,{}):
             raise FormUnavailable("Unsupported operation")
         if (path, method) == ("modem", "get_downstream"):
-            # Only retry this read, within the existing authenticated session.
+            # Isolate the large channel response from previously reused HTTP sockets.
+            # The session stays unchanged and every new socket checks the same pin.
+            self._drop()
             try:
                 data = self._call(path, method, {})
             except KaonError as err:
                 if getattr(err, "cg_detail", None) not in {
                     "cg_timeout_443", "cg_connection_443", "cg_data_empty",
-                    "cg_data_syntax", "cg_data_gzip",
+                    "cg_data_syntax", "cg_data_gzip", "ubus_7",
+                    "http_502", "http_503", "http_504",
                 } or self._deadline - time.monotonic() < 15:
                     raise
             else:
                 if (not isinstance(data, dict) or data.get("channels_data") != []
                         or self._deadline - time.monotonic() < 15):
                     return data
-            time.sleep(0.35)
+            self._drop()
+            time.sleep(0.5)
         return self._call(path,method,{})
 
     def _identity(self,require_ready=False):
