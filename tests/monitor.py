@@ -37,3 +37,33 @@ async def main():
     assert p.snapshot['events'][0]['port']==1 and p.snapshot['ports'][0]['errors_delta']==3
 asyncio.run(main())
 print('OK: daily series, duplicates, repeat alert, retention, port layout, errors, link changes, LAN consent')
+
+Discovery=lib['PortDiscovery']
+devices=[dict(mac='a')]
+up=[dict(port=1,rx=10,speed=1000,enabled=True)]
+down=[dict(up[0],speed=0,rx=0)]
+d=Discovery()
+d.observe(up,devices,0)
+assert not d.suggestions(devices,0)
+d.observe(down,[],120)
+d.observe(up,[],240)
+d.observe(up,devices,360)
+assert not d.suggestions(devices,360)
+d.observe([dict(up[0],rx=11)],devices,480)
+assert d.suggestions(devices,480)==[dict(port=1,mac='a')]
+assert not d.suggestions([],480)
+d.observe(down,devices,600)
+assert not d.suggestions(devices,600)
+for rows, clients in [(up,devices+[dict(mac='b')]),(up+[dict(up[0],port=2)],devices),([dict(up[0],rx=0)],devices)]:
+    d=Discovery()
+    d.observe(down,[],0)
+    d.observe(rows,clients,120)
+    assert not d.suggestions(clients,120)
+d=Discovery()
+d.observe(down,[],0)
+d.observe(down,devices,120)
+d.observe(up,devices,240)
+assert d.suggestions(devices,240)
+d.observe(up,None,360)
+assert not d.suggestions(devices,360)
+print('OK: discovery, ordering, ambiguity, activity, errors and disconnects')

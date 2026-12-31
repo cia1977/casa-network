@@ -1,5 +1,6 @@
 """Casa Network local, read-only overview."""
 from pathlib import Path
+from time import monotonic
 from datetime import timedelta
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.components import websocket_api
@@ -72,7 +73,12 @@ async def async_setup_entry(hass, entry):
         raise
     await dashboard.async_overview(hass,True)
     if entry.data.get("tplink"):
-        ports = Ports(entry.data["tplink"])
+        def clients():
+            if poller and poller.last_update_success and not poller.failure:
+                return getattr(poller.router, "wired", None)
+            return None
+
+        ports = Ports(entry.data["tplink"], clients)
         entry.runtime_data["tplink"] = ports
         entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=120)))
         hass.async_create_task(ports.refresh())
@@ -86,10 +92,11 @@ def ws_ports(hass,connection,msg):
     for entry in hass.config_entries.async_entries(DOMAIN):
         runtime=getattr(entry,"runtime_data",None)
         if isinstance(runtime,dict) and runtime.get("tplink") and entry.data.get("tplink"):
-            poller = runtime.get("poller")
-            clients = getattr(poller.router, "wired", None) if poller and poller.last_update_success and not poller.failure else None
-            connection.send_result(msg["id"], {**runtime["tplink"].snapshot,
-                                               "clients": clients, "switch_id": entry.entry_id})
+            switch = runtime["tplink"]
+            clients = switch.clients()
+            connection.send_result(msg["id"], {**switch.snapshot,
+                "suggestions": switch.discovery.suggestions(clients, monotonic()),
+                "clients": clients, "switch_id": entry.entry_id})
             return
     connection.send_result(msg["id"],{})
 

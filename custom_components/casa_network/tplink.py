@@ -1,5 +1,6 @@
 """Read-only TL-SG1024DE port counters. No JavaScript execution or redirects."""
 import asyncio
+from time import monotonic
 from datetime import datetime, timezone
 from ipaddress import IPv4Address, IPv4Network
 import re
@@ -70,7 +71,9 @@ async def read_ports(settings):
 
 
 class Ports:
-    def __init__(self, settings):
+    def __init__(self, settings, clients=lambda: None):
+        self.clients = clients
+        self.discovery = PortDiscovery()
         self.settings=settings
         self.snapshot={"ports":[],"events":[],"error":"waiting"}
         self.lock=asyncio.Lock()
@@ -82,8 +85,10 @@ class Ports:
             try:
                 rows=await read_ports(self.settings)
             except SwitchError as err:
+                self.discovery = PortDiscovery()
                 self.snapshot={**self.snapshot,"error":str(err)}
                 return
+            self.discovery.observe(rows, self.clients(), monotonic())
             stamp=datetime.now(timezone.utc).isoformat()
             events=list(self.snapshot["events"])
             for old,new in zip(self.snapshot["ports"],rows):
@@ -92,3 +97,56 @@ class Ports:
                 if all(new[k]>=old[k] for k in ("tx_bad","rx_bad","tx","rx")):
                     new["errors_delta"]=sum(new[k]-old[k] for k in ("rx_bad","tx_bad"))
             self.snapshot={"time":stamp,"ports":rows,"events":events[:40],"error":None}
+
+
+class PortDiscovery:
+    """Compare successful samples only. A link event is never proof of identity."""
+
+    def __init__(self):
+        self.previous = None
+        self.pending = {}
+        self.matches = {}
+
+    def observe(self, rows, clients, now):
+        if clients is None or any(p["speed"] is None for p in rows):
+            self.__init__()
+            return
+        ports = {p["port"]: p["rx"] for p in rows if p["enabled"] and p["speed"]}
+        devices = {c["mac"] for c in clients}
+        previous = self.previous
+        if previous is None or now - previous[2] > 180:
+            self.pending.clear()
+            self.matches.clear()
+            self.previous = ports, devices, now, {p["port"]: p["rx"] for p in rows}
+            return
+        old, before, _, counters = previous
+        self.previous = ports, devices, now, {p["port"]: p["rx"] for p in rows}
+        for port, (mac, start) in list(self.matches.items()):
+            if (port not in ports or mac not in devices or now-start > 3600
+                    or ports[port] < old[port]):
+                del self.matches[port]
+        # Multiple arrivals or departures in the same window cannot be resolved.
+        if old.keys() - ports.keys() or before - devices or any(
+                ports[p] < old[p] for p in ports.keys() & old.keys()):
+            self.pending.clear()
+            return
+        for key, (_, start) in list(self.pending.items()):
+            if now - start > 240:
+                del self.pending[key]
+        for key, new in (("port", ports.keys()-old.keys()), ("mac", devices-before)):
+            if new:
+                self.pending[key] = (next(iter(new)) if len(new)==1 and key not in self.pending else None, now)
+        if not {"port","mac"} <= self.pending.keys():
+            return
+        port, _ = self.pending["port"]
+        mac, _ = self.pending["mac"]
+        if port and mac and ports[port] > counters.get(port, 0):
+            self.matches[port] = (mac, now)
+            self.pending.clear()
+
+    def suggestions(self, clients, now):
+        if clients is None or not self.previous or now-self.previous[2] > 180:
+            return []
+        active = {c["mac"] for c in clients}
+        return [dict(port=p, mac=mac) for p,(mac,start) in self.matches.items()
+                if mac in active and now-start <= 3600]
