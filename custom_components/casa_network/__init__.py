@@ -6,6 +6,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .tplink import Ports
 from . import gateway
+from .gateway import dashboard
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
@@ -69,6 +70,7 @@ async def async_setup_entry(hass, entry):
             await poller.router.close()
         frontend.async_remove_panel(hass, PATH)
         raise
+    await dashboard.async_overview(hass,True)
     if entry.data.get("tplink"):
         ports = Ports(entry.data["tplink"])
         entry.runtime_data["tplink"] = ports
@@ -95,6 +97,7 @@ async def async_unload_entry(hass, entry):
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, PATH)
+    await dashboard.async_overview(hass,False)
     if poller := entry.runtime_data["poller"]:
         await poller.router.close()
     return True

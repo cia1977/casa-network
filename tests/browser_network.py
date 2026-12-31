@@ -14,10 +14,18 @@ with sync_playwright() as pw:
       p.panel={config:{sources:{}}};
       p.hass={panels:{'casa-modem':{}},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},callApi:async()=>[],callWS:async q=>q.type==='casa_network/ports'?
         {ports:Array.from({length:24},(_,i)=>({port:i+1,speed:i%2?1000:100,enabled:true,tx:1,rx:2,tx_bad:0,rx_bad:0})),time:new Date().toISOString(),events:[]}:
-        {entries:[{entry_id:'m',model:'kaon_cg3006',thermal:{limit:80,days},entities:[{domain:'sensor',key:'temperature',entity_id:'sensor.m'}]}]}};
+        {entries:[{entry_id:'m',title:'Tesztmodem',freshness:{status:'fresh'},model_name:'KAON',model:'kaon_cg3006',thermal:{limit:80,days},entities:[{domain:'sensor',key:'temperature',entity_id:'sensor.m'}]}]}};
     }""")
     page.get_by_text("Kábelmodem",exact=True).click()
     page.get_by_text("30 nap",exact=True).click(timeout=3000)
+    assert page.locator("svg circle").count()==30
+    page.get_by_text("Részletek és csatornák",exact=True).click()
+    page.get_by_text("Diagnosztikai napló letöltése",exact=True).wait_for(timeout=5000)
+    assert page.locator("casa-modem-panel[embedded]").count()==1
+    page.evaluate("()=>{const p=document.querySelector('casa-network-panel');window.before=p.detailPanel;p.hass={...p.hass};}")
+    assert page.evaluate("window.before.isConnected")
+    page.get_by_text("Összefoglaló",exact=True).click()
+    assert page.locator("casa-modem-panel").count()==0
     assert page.locator("svg circle").count()==30
     page.get_by_text("Switch",exact=True).click()
     page.locator('[data-port="24"]').click(timeout=3000)

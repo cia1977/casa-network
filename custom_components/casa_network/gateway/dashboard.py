@@ -21,13 +21,14 @@ from .dashboard_data import describe_entity,channel_rows,interfaces,measurements
 _LOGGER=logging.getLogger(__name__)
 _KEY=f"{DOMAIN}.sidebar"
 _PATHS=("casa-modem","casa-modem-modems","casa-modem-monitor")
-_ASSET="/casa_network_assets/panel-0.7.0.js"
+_ASSET="/casa_network_assets/panel-0.7.1.js"
 
 @dataclass
 class PanelState:
     entries:set[str]=field(default_factory=set)
     lock:asyncio.Lock=field(default_factory=asyncio.Lock)
     path:str|None=None
+    overview:bool=False
     assets:bool=False
     websocket:bool=False
     wifi_busy:set[str]=field(default_factory=set)
@@ -54,22 +55,40 @@ async def async_add_entry(hass,entry):
             websocket_api.async_register_command(hass,ws_support_export)
             websocket_api.async_register_command(hass,ws_fault_report)
             state.websocket=True
-        if state.path and frontend.async_panel_exists(hass,state.path):return
-        state.path=None
-        for path in _PATHS:
-            if frontend.async_panel_exists(hass,path):continue
-            try:
-                await panel_custom.async_register_panel(hass,frontend_url_path=path,
-                    webcomponent_name="casa-modem-panel",sidebar_title="Casa Modem",
-                    sidebar_icon="mdi:router-network",module_url=_ASSET,require_admin=True,
-                    config={"version":"0.7.0"})
-            except ValueError:
-                # Another integration may register the same route during startup.
-                continue
-            state.path=path
-            break
-        if not state.path:
-            _LOGGER.warning("Telekom modem sidebar route is already in use; no existing panel changed")
+        await _register_route(hass,state)
+
+
+async def async_overview(hass, visible):
+    """Keep the original modem URL, but only show one sidebar item."""
+    state=_state(hass)
+    async with state.lock:
+        if state.overview == visible:
+            return
+        state.overview=visible
+        if state.path:
+            frontend.async_remove_panel(hass,state.path,warn_if_unknown=False)
+            state.path=None
+        if state.entries:
+            await _register_route(hass,state)
+
+
+async def _register_route(hass,state):
+    if state.path and frontend.async_panel_exists(hass,state.path):return
+    state.path=None
+    for path in _PATHS:
+        if frontend.async_panel_exists(hass,path):continue
+        try:
+            await panel_custom.async_register_panel(hass,frontend_url_path=path,
+                webcomponent_name="casa-modem-panel",sidebar_title=None if state.overview else "Casa Modem",
+                sidebar_icon="mdi:router-network",module_url=_ASSET,require_admin=True,
+                config={"version":"0.7.1"})
+        except ValueError:
+            # Another integration may register the same route during startup.
+            continue
+        state.path=path
+        break
+    if not state.path:
+        _LOGGER.warning("Telekom modem sidebar route is already in use; no existing panel changed")
 
 @callback
 def async_remove_entry(hass,entry):
@@ -142,7 +161,7 @@ def build_snapshot(hass):
           "measurements":measurements(raw),"events":documents_log(raw),
           "nat_rules":nat_rules(raw) if model!="sagemcom_fast3896" or ((raw.get("network") or {}).get("mode")=="router" and (raw.get("network") or {}).get("bridge_mode")=="OFF") else None,
           "clients":client_snapshot(raw,model,age,pending)})
-    return {"entries":output,"version":"0.7.0"}
+    return {"entries":output,"version":"0.7.1"}
 
 @websocket_api.websocket_command({"type":f"{DOMAIN}/dashboard"})
 @websocket_api.require_admin

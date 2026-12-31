@@ -299,6 +299,7 @@ class TelekomPanel extends HTMLElement{
  render(){
   const scroll=this.scrollTop;
   const style=el("style",null,CSS+"\n.fault{max-width:900px;margin:auto}.offer-card{max-width:620px;margin:8vh auto;padding:24px;box-shadow:0 6px 24px #0003}.fault-fields{display:grid;gap:12px;margin:15px 0}.fault-fields label{display:grid;gap:6px}.fault-fields input,.fault-fields textarea{font:inherit;color:var(--primary-text-color);background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#aaa);border-radius:8px;padding:10px;box-sizing:border-box;width:100%}.fault-fields textarea{min-height:320px;resize:vertical}.fault-check{display:flex;align-items:center;gap:8px;margin:15px 0}.fault button,.fault .button{margin:5px}");
+  if(this.hasAttribute("embedded"))style.textContent+="\n:host([embedded]){height:auto;overflow:visible;background:transparent}main{max-width:none;padding:12px 0 0;min-width:0}main>*{min-width:0}.heading{display:none}.header{justify-content:flex-end}";
   const main=el("main");
   if(this._fault){main.append(this.faultPanel());this.shadowRoot.replaceChildren(style,main);return}
   if(this._offer){main.append(this.offerPanel());this.shadowRoot.replaceChildren(style,main);return}

@@ -66,7 +66,8 @@ for(const model of [undefined,'KAON QuantumWide','KAON CG3006']){
 }
 modemPanel.h.panels={'casa-modem':{}};
 modemPanel.draw();
-assert.match(modemPanel.shadowRoot.innerHTML,/href="\/casa-modem"/);
+assert.match(modemPanel.shadowRoot.innerHTML,/Részletek és csatornák/);
+assert.doesNotMatch(modemPanel.shadowRoot.innerHTML,/href="\/casa-modem"/);
 (async()=>{
  const p=new ctx.Panel();
  p.isConnected=true;p.tab=2;p.cfg={sources:{us:'sensor.manual'}};

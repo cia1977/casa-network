@@ -22,9 +22,9 @@ Az útvonal és az adatlekérdezés formátuma a gyári felületen megfigyelhet�
 
 ## Casa Modem · kilenc támogatott modell
 
-A Casa Network most már a [poli27 magyar modemprojekt](https://github.com/poli27/Magyar-Telekom-hgw-ont/tree/6cd0a5442c1bfee0ac9b1c2073f0406a2c105f4b) kilenc eszközillesztőjét, beállítófelületét és modemnézetét tartalmazza. A Casa Modem külön adminisztrátori oldalon jelenik meg, sötét üvegkártyákkal és arany kiemelésekkel. Az elérhető vezérlők modellenként és firmware-enként változnak. Egyes vezérlők hálózati beállításokat módosíthatnak.
+A Casa Network most már a [poli27 magyar modemprojekt](https://github.com/poli27/Magyar-Telekom-hgw-ont/tree/6cd0a5442c1bfee0ac9b1c2073f0406a2c105f4b) kilenc eszközillesztőjét, beállítófelületét és modemnézetét tartalmazza. A **Casa Network → Kábelmodem** fülön az **Összefoglaló** és a **Részletek és csatornák** között válthatsz. A modem saját bejegyzése megmarad. Önálló modemtelepítéskor a Casa Modem oldalsáv továbbra is elérhető. Az elérhető vezérlők modellenként és firmware-enként változnak. Egyes vezérlők hálózati beállításokat módosíthatnak.
 
-Frissítés után indítsd újra a Home Assistantot. A meglévő Synology-bejegyzést hagyd meg. Válaszd a **Beállítások → Eszközök és szolgáltatások → Casa Network → Bejegyzés hozzáadása → Casa Modem · IP-cím kézi megadása** menüt. Az új modemkezelés külön bejegyzést használ. Ha a régi közvetlen CG3006-kapcsolat már működik, ugyanarra a modemre ne indíts két lekérdezést.
+Frissítés után indítsd újra a Home Assistantot. A meglévő Synology-bejegyzést hagyd meg. Válaszd a **Beállítások → Eszközök és szolgáltatások → Casa Network → Szolgáltatás hozzáadása → Casa Modem · IP-cím kézi megadása** menüt. Az új modemkezelés külön bejegyzést használ. Ha a régi közvetlen CG3006-kapcsolat már működik, ugyanarra a modemre ne indíts két lekérdezést.
 
 A magyar projekt szerzője Bálint Pál / poli27. A csomag tartalmazza az eredeti MIT-licenceket. A változatot szimulált adatokkal teszteltük, a szolgáltatói firmware-ekkel való működés helyszíni ellenőrzést igényel.
 
