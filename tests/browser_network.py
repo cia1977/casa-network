@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.7.5.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.0.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -36,7 +36,7 @@ with sync_playwright() as pw:
     page.get_by_text("Switch",exact=True).click()
     page.locator('[data-port="24"]').click(timeout=3000)
     assert page.locator('[data-port]').count()==24
-    assert page.locator("nav button").all_text_contents()==["Áttekintés","Router","Switch","Kábelmodem","Rendszer"]
+    assert page.locator("nav button").all_text_contents()==["Áttekintés","Router","Switch","Térkép","Kábelmodem","Rendszer"]
     page.locator('[data-assignment="24"]').select_option("02:11:22:33:44:55")
     tile=page.locator('[data-port="24"]')
     assert "192.168.1.20" in tile.inner_text()
@@ -55,6 +55,31 @@ with sync_playwright() as pw:
     for width in [390,1440]:
         page.set_viewport_size(dict(width=width,height=850))
         assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel'), ws=p.h.callWS;
+      p.h.callWS=async q=>q.type==='casa_network/inventory'?{
+        switch_id:'default',switch:await ws({type:'casa_network/ports'}),devices:[
+         {online:true,mac:"02:11:22:33:44:66",name:"Printer",link:"ethernet",vendor:"Example",ip:"192.168.1.42"},
+         {online:true,mac:"02:11:22:33:44:99",name:"Telefon <img>",link:"wifi",band:"5 GHz",ip:"192.168.1.99"},
+         {online:false,mac:"02:11:22:33:44:88",name:"Laptop",link:"ethernet",ip:""}
+        ]}:await ws(q)
+    }""")
+    page.locator('[data-tab="5"]').click()
+    page.locator('[data-jump="12"]').wait_for(timeout=4000)
+    assert page.locator('[data-device]:visible').count()==3
+    assert page.locator('.directory img').count()==0
+    page.locator('[data-search]').fill('example')
+    assert page.locator('[data-device]:visible').count()==1
+    page.locator('[data-search]').fill('')
+    page.locator('.branch[data-group="wifi"]').click()
+    assert page.locator('[data-device]:visible').count()==1
+    assert 'Telefon' in page.locator('[data-device]:visible').inner_text()
+    page.locator('.filters [data-group=""]').click()
+    for width in [390,768,1440]:
+        page.set_viewport_size(dict(width=width,height=850))
+        assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width
+    page.locator('[data-jump="12"]').click()
+    assert page.locator('[data-port="12"]').get_attribute("aria-pressed")=="true"
     assert not errors,errors
     browser.close()
     print("OK: 30 day chart, Switch, 24 ports, mobile and desktop")

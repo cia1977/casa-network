@@ -1,6 +1,8 @@
 # Casa Network
 
 Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét üvegkártyákon közvetlen Synology SRM-mérések és már létező Home Assistant-entitások is megjelenhetnek. A panel a rendszergazdák oldalsávjában érhető el.
+[Térkép és eszközlista](notes/v0.8.0.md) · Szűrés kapcsolattípus szerint, helyi keresés és ugrás a mentett switchportra.
+
 
 ## Telepítés
 

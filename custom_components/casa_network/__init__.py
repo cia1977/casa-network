@@ -55,6 +55,7 @@ async def async_setup_entry(hass, entry):
     entry.runtime_data = {"sources": sources, "poller": poller, "modem": modem}
     if DOMAIN not in hass.data:
         websocket_api.async_register_command(hass, ws_ports)
+        websocket_api.async_register_command(hass, ws_inventory)
         await hass.http.async_register_static_paths([
             StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
         ])
@@ -84,6 +85,28 @@ async def async_setup_entry(hass, entry):
         entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=120)))
         hass.async_create_task(ports.refresh())
     return True
+
+
+@websocket_api.websocket_command({"type": "casa_network/inventory"})
+@websocket_api.require_admin
+@callback
+def ws_inventory(hass, connection, msg):
+    """Return only the current admin panel's local inventory, never raw SRM records."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        runtime = getattr(entry, "runtime_data", None)
+        if not isinstance(runtime, dict) or "poller" not in runtime:
+            continue
+        poller = runtime["poller"]
+        switch = runtime.get("tplink")
+        devices = None
+        if poller and poller.last_update_success and not poller.failure:
+            devices = poller.router.inventory
+        connection.send_result(msg["id"], {
+            "devices": devices, "direct": bool(poller), "switch_id": entry.entry_id,
+            "switch": switch.snapshot if switch else None,
+        })
+        return
+    connection.send_result(msg["id"], {})
 
 
 @websocket_api.websocket_command({"type":"casa_network/ports"})

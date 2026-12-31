@@ -1,6 +1,6 @@
 """Small SRM 1.3 HTTPS client. Only login, read-only get calls and logout."""
 import asyncio
-from time import monotonic
+from time import monotonic, time
 from collections import deque
 import ipaddress
 import math
@@ -30,14 +30,16 @@ def number(v):
     return type(v) in (float, int) and math.isfinite(v) and v >= 0
 
 
-def wired_clients(payload):
+def wired_clients(payload, *, inventory=False, seen=None):
     """Only expose the fields needed for manual switch assignments."""
     rows = (payload.get("devices") or {}).get("devices")
     if not isinstance(rows, list):
         return None
     clients = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("connection") != "ethernet" or row.get("is_online") is not True:
+        if not isinstance(row, dict) or type(row.get("is_online")) is not bool:
+            continue
+        if not inventory and (row.get("connection") != "ethernet" or not row["is_online"]):
             continue
         mac = str(row.get("mac") or row.get("mac_address") or "").upper().replace("-", ":")
         if not re.fullmatch(r"(?:[A-F0-9]{2}:){5}[A-F0-9]{2}", mac) or mac == "00:00:00:00:00:00":
@@ -50,6 +52,20 @@ def wired_clients(payload):
             ip = None
         clients[mac] = dict(mac=mac, name=name[:64] if isinstance(name, str) else "",
                             ip=str(ip) if ip and not ip.is_unspecified else "")
+        if inventory:
+            def label(value):
+                return value.strip()[:64] if isinstance(value, str) else ""
+            link = row.get("connection")
+            link = link if link in ("ethernet","wifi") else "other"
+            vendor = label(row.get("vendor") or row.get("manufacturer") or row.get("brand"))
+            last = row.get("last_seen") or row.get("last_online")
+            if type(last) not in (int,float) or not 946684800 <= last <= time():
+                last = None
+            if row["is_online"] and seen is not None:
+                seen[mac] = int(time())
+            clients[mac].update(online=row["is_online"], link=link, vendor=vendor,
+                                band=label(row.get("band")) if link=="wifi" else "",
+                                seen=max((seen or {}).get(mac,0),last or 0) or None)
     return sorted(clients.values(), key=lambda c: (c["name"].casefold(), c["mac"]))
 
 
@@ -116,6 +132,8 @@ class Router:
         self.auth = dict(api="SYNO.API.Auth", version="3", session="CasaNetwork"+token_hex(4))
         self.sid = None
         self.blocked = None
+        self.inventory = None
+        self.seen = {}
         self.track_packets = False
         self.packet_status = "starting"
         self.packet_samples = deque(maxlen=6)
@@ -210,6 +228,9 @@ class Router:
                         if not data:
                             raise Failure("no_data")
                         self.wired = wired_clients(parts)
+                        self.inventory = wired_clients(parts, inventory=True, seen=self.seen)
+                        if len(self.seen) > 2048:
+                            self.seen = dict(sorted(self.seen.items(),key=lambda x:x[1])[-1024:])
                         self.packet_status = "no_clients" if not self.wired else "timeout"
                         if self.track_packets and self.wired and monotonic()-start < 21:
                             self.packet_status = "connection"

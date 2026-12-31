@@ -61,3 +61,12 @@ async def test_packets():
     assert r.packet_status=='rejected'
 asyncio.run(test_packets())
 print('OK: SRM traffic response varieties and status')
+
+seen={}
+rows=[dict(wired,vendor="Example"),dict(wired,mac="02:00:00:00:00:02",connection="wifi",band="5 GHz"),dict(wired,mac="02:00:00:00:00:03",is_online=False)]
+inv=clients({"devices":{"devices":rows}},inventory=True,seen=seen)
+assert len(inv)==3 and inv[0]["vendor"]=="Example" and inv[1]["band"]=="5 GHz"
+assert inv[0]["seen"] and not inv[2]["online"] and inv[2]["seen"] is None
+assert all("private" not in d for d in inv)
+assert len(clients({"devices":{"devices":rows}}))==1
+print("OK: inventory, online and offline, privacy, wired-only assignments")
