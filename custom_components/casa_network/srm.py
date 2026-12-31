@@ -117,6 +117,7 @@ class Router:
         self.sid = None
         self.blocked = None
         self.track_packets = False
+        self.packet_status = "starting"
         self.packet_samples = deque(maxlen=6)
 
     async def post(self, http, path, **fields):
@@ -136,18 +137,33 @@ class Router:
             msg = await self.post(session, "entry.cgi", api="SYNO.Core.NGFW.Traffic",
                                   version="1", method="get", mode="net_l7",
                                   interval="live", _sid=self.sid)
-        if not msg["success"] or not isinstance(msg.get("data"), list):
+        if not msg["success"]:
+            self.packet_status = "rejected"
+            return
+        rows = msg.get("data")
+        if isinstance(rows, dict):
+            rows = rows.get("devices")
+        if not isinstance(rows, list):
+            self.packet_status = "format"
             return
         allowed = {c["mac"] for c in self.wired}
         values = {}
-        for row in msg["data"]:
+        self.packet_status = "empty" if not rows else "unmatched"
+        for row in rows:
             if not isinstance(row, dict):
                 continue
-            mac = str(row.get("deviceID","")).upper().replace("-",":")
+            mac = str(row.get("deviceID") or row.get("mac") or "").upper().replace("-",":")
+            if re.fullmatch("[0-9A-F]{12}",mac):
+                mac = ":".join(mac[i:i+2] for i in range(0,12,2))
+            if mac not in allowed:
+                continue
+            self.packet_status = "fields"
             pair = row.get("download_packets"), row.get("upload_packets")
-            if mac in allowed and all(type(n) in (float,int) and 0 <= n < 2**53 for n in pair):
+            pair = tuple(int(n) if isinstance(n,str) and re.fullmatch("[0-9]{1,16}",n) else n for n in pair)
+            if all(type(n) in (float,int) and 0 <= n < 2**53 for n in pair):
                 values[mac] = pair
         if values:
+            self.packet_status = "ok"
             self.packet_samples.append((monotonic(),values))
 
     def take_packets(self):
@@ -155,8 +171,12 @@ class Router:
         self.packet_samples.clear()
         if not recent:
             return {}
-        return {mac: tuple(sum(x[mac][i] for x in recent)/len(recent) for i in (0,1))
-                for mac in set.intersection(*(set(x) for x in recent))}
+        # A quiet client may be absent from an individual live sample.
+        result = {}
+        for mac in set().union(*recent):
+            pairs = [sample[mac] for sample in recent if mac in sample]
+            result[mac] = tuple(sum(axis)/len(pairs) for axis in zip(*pairs))
+        return result
 
     async def sample(self):
         if self.blocked:
@@ -190,9 +210,15 @@ class Router:
                         if not data:
                             raise Failure("no_data")
                         self.wired = wired_clients(parts)
+                        self.packet_status = "no_clients" if not self.wired else "timeout"
                         if self.track_packets and self.wired and monotonic()-start < 21:
-                            with suppress(Failure, aiohttp.ClientError, TimeoutError, ValueError, TypeError):
+                            self.packet_status = "connection"
+                            try:
                                 await self.read_packets(session)
+                            except TimeoutError:
+                                self.packet_status = "timeout"
+                            except (Failure, aiohttp.ClientError, ValueError, TypeError):
+                                self.packet_status = "connection"
                         return data
                 raise Failure("session")
         except aiohttp.ClientSSLError:

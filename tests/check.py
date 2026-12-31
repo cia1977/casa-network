@@ -41,3 +41,23 @@ clients=runpy.run_path(str(c/'srm.py'))['wired_clients']
 wired=dict(mac='02-00-00-00-00-01',connection='ethernet',is_online=True,name='NAS',ip_addr='192.168.1.20',private='ignore')
 assert clients({'devices':{'devices':[wired,dict(wired,is_online=False,mac='02-00-00-00-00-02'),dict(wired,connection='wifi',mac='02-00-00-00-00-03')]}})==[dict(mac='02:00:00:00:00:01',name='NAS',ip='192.168.1.20')]
 assert clients({}) is None
+
+import asyncio
+from unittest.mock import AsyncMock
+router=runpy.run_path(str(c/'srm.py'))['Router']
+async def test_packets():
+    r=object.__new__(router)
+    r.sid=None
+    r.wired=[dict(mac='02:00:00:00:00:01')]
+    r.packet_samples=[]
+    row=dict(deviceID='020000000001',download_packets='3',upload_packets='7')
+    for data,status in [({},'format'),([], 'empty'),([{}],'unmatched'),([dict(row,upload_packets=None)],'fields'),(dict(devices=[row]),'ok')]:
+        r.post=AsyncMock(return_value=dict(success=True,data=data))
+        await r.read_packets(None)
+        assert r.packet_status==status
+    assert r.take_packets()=={'02:00:00:00:00:01':(3,7)}
+    r.post=AsyncMock(return_value=dict(success=False))
+    await r.read_packets(None)
+    assert r.packet_status=='rejected'
+asyncio.run(test_packets())
+print('OK: SRM traffic response varieties and status')

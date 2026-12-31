@@ -200,7 +200,7 @@ class CasaNetwork extends HTMLElement{
  async mountDetails(slot){
   if(!slot)return;
   try{
-   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.7.4.js');
+   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.7.5.js');
    if(!slot.isConnected||!this.detailsOpen||this.tab!==2)return;
    const panel=document.createElement('casa-modem-panel');
    panel.setAttribute('embedded','');panel.hass=this.h;
@@ -226,7 +226,19 @@ class CasaNetwork extends HTMLElement{
   const t=this.ports.traffic;
   const progress=!t||this.ports.clients==null?'':({
     starting:'Forgalmi összevetés indul…',
-    missing:'Nincs használható SRM csomagforgalmi adat. Az új kapcsolatok figyelése tovább működik.',
+    missing:({
+     starting:'Várakozás az első SRM-mérésre…',
+     ok:'Az SRM válaszolt. A következő switchmérés két percen belül várható.',
+     slow:'Ritka az SRM-mérés. Állítsd az SRM frissítési időközét 60 másodpercre.',
+     no_clients:'Az SRM listáján nincs aktív vezetékes kliens.',
+     timeout:'Az SRM forgalmi lekérdezésére nem maradt elég idő.',
+     connection:'A forgalmi adatok lekérése sikertelen. A panel újrapróbálja.',
+     rejected:'Az SRM elutasította a forgalmi lekérdezést.',
+     format:'Az SRM forgalmi válasza ismeretlen formátumú.',
+     empty:'Az SRM üres forgalmi listát adott vissza.',
+     unmatched:'A forgalmi listában nincs egyező vezetékes MAC-cím.',
+     fields:'A vezetékes kliensekhez nem érkezett használható csomagszám.'
+    })[t.reason]||'Várakozás az SRM forgalmi adataira…',
     collecting:'Már csatlakozott eszközök · '+t.count+' / '+t.minimum+' mérési időszak · kb. '+(t.minimum-t.count)*2+' perc van hátra.',
     ready:'A legutóbbi 24 perc forgalmát vizsgáljuk. Csak az egyértelműen hasonló mintákhoz adunk javaslatot.'
   })[t.state]||'';
@@ -431,7 +443,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i])),()=>this.portView()];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.7.4 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[2,'Kábelmodem'],[3,'Rendszer']].map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.7.5 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[2,'Kábelmodem'],[3,'Rendszer']].map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note" ${detail?"hidden":""}>${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. <a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a></p></main>`;
   this.detailPanel=null;
   if(detail)this.mountDetails(this.shadowRoot.querySelector('#modem-details'));
