@@ -58,3 +58,12 @@ assert.match(modemPanel.shadowRoot.innerHTML,/Sikeres/);
 assert.match(modemPanel.shadowRoot.innerHTML,/<td>432<\/td>/);
 assert.match(modemPanel.shadowRoot.innerHTML,/<td>0<\/td>/);
 assert.match(modemPanel.shadowRoot.innerHTML,/Vételi szint · min/);
+for(const model of [undefined,'KAON QuantumWide','KAON CG3006']){
+ modemPanel.cfg={model,sources:{}};
+ modemPanel.draw();
+ assert.match(modemPanel.shadowRoot.innerHTML,/href="\/config\/integrations\/add\?domain=casa_network"/);
+ assert.match(modemPanel.shadowRoot.innerHTML,/Modem hozzáadása és bejelentkezés/);
+}
+modemPanel.h.panels={'casa-modem':{}};
+modemPanel.draw();
+assert.match(modemPanel.shadowRoot.innerHTML,/href="\/casa-modem"/);
