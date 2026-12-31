@@ -9,6 +9,8 @@ for p in root.rglob('*.json'):
     json.loads(p.read_text())
 for lang in ['hu','en']:
     flow=json.loads((c/'translations'/f'{lang}.json').read_text())
+    assert flow["config"]["abort"]["cm_ready"]
+    assert flow["config"]["error"]["cm_login_timeout"]
     for name,keys in const['GROUPS'].items():
         assert set(flow['options']['step'][name]['data'])==set(keys)
 assert json.loads((c/'manifest.json').read_text())['version']==const['VERSION']

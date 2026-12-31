@@ -12,7 +12,7 @@ A telepítéshez Home Assistant 2026.12.0 vagy újabb szükséges.
 4. A Casa Network **Beállítás** gombjával csoportonként válaszd ki és mentsd az adatforrásokat. Frissítsd a böngészőt, majd nyisd meg a Casa Network oldalsávot.
 
 
-## Közvetlen KAON CG3006 · 0.4.1
+## Közvetlen KAON CG3006 · 0.4.2
 
 A CG3006 esetén nincs szükség más HACS-tárolóra, előzetes típuskeresésre vagy kézi modellmentésre. A kapcsolat opcionális. A korábbi Synology-kapcsolat beállításait megőrzi.
 

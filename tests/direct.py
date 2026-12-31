@@ -102,7 +102,10 @@ async def main():
         ws=web.WebSocketResponse()
         await ws.prepare(req)
         async for message in ws:
+            assert message.data.startswith('{"jsonrpc":"2.0","id":')
             obj=message.json()
+            assert message.data == json.dumps(obj, separators=(",", ":"))
+            assert list(obj) == ["jsonrpc", "id", "method", "params"]
             params=obj["params"]
             if obj["method"]=="CMD_AUTH":
                 accesses.append("login")
@@ -155,6 +158,10 @@ async def main():
             await expect(cm().sample(),"cm_ws_timeout")
         with patch.object(aiohttp.ClientSession,"get",side_effect=OSError):
             await expect(cm().sample(),"cm_https_reply")
+        with patch.object(aiohttp.ClientWebSocketResponse,"receive_json",side_effect=TimeoutError):
+            await expect(cm().sample(),"cm_login_timeout")
+        assert accesses == ["login"]
+        accesses.clear()
         assert not accesses
         sample=await cm().sample()
         assert sample["ds"]==-1.2 and sample["ds_max"]==3 and sample["snr"]==35

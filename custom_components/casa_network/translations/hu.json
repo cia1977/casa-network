@@ -96,7 +96,7 @@
       "cm_ws_timeout": "A HTTPS (443) válaszolt, a WebSocket (8000) időtúllépés miatt leállt.",
       "cm_handshake": "A 8000-es port válaszolt, de a WebSocket-kézfogás sikertelen volt.",
       "cm_login_reply": "A belépésre nem érkezett értelmezhető válasz.",
-      "cm_login_timeout": "A belépésre nem érkezett időben válasz.",
+      "cm_login_timeout": "A kapcsolat létrejött, de a modem 35 másodpercen belül nem válaszolt a belépési kérésre.",
       "cm_read_timeout": "Az adatlekérdezés túllépte az időkorlátot.",
       "cm_read_reply": "A modemkapcsolat adatolvasás közben megszakadt."
     }

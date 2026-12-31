@@ -89,7 +89,9 @@ class Modem:
             nonlocal seq
             seq += 1
             params = {"MINK_SERVICE_ID": 47, "MINK_DTYPE": "sysagentd", **args}
-            await ws.send_json({"id":seq, "method":method, "params":params, "jsonrpc":"2.0"})
+            # Match the compact wire format of the CG3006 client.
+            request = {"jsonrpc": "2.0", "id": seq, "method": method, "params": params}
+            await ws.send_str(json.dumps(request, separators=(",", ":"), ensure_ascii=False))
             try:
                 async with asyncio.timeout(35):
                     packet = await ws.receive_json()
