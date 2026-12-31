@@ -112,6 +112,10 @@ assert.equal(ctx.readReason('untrusted message'),'');
  p.h={callWS:async q=>{sent.push(q);return {enabled:q.enabled}}};
  ctx.window={confirm:()=>false};await p.toggleBand(0);assert.equal(sent.length,0);
  ctx.window.confirm=()=>true;await p.toggleBand(0);await p.toggleBand(1);
+ assert.deepEqual(p.telekom.bands,[false,true]);
+ p.h.callWS=async()=>({enabled:false});
+ await p.toggleBand(0);assert.equal(p.telekom.bands[0],false);
+ assert.match(p.wifiMsg,/nem igazolható/);
  assert.deepEqual(sent.map(q=>[q.type,q.band,q.enabled,q.confirmed]),[
   ['casa_network/primary_wifi',0,false,true],['casa_network/primary_wifi',1,true,true]]);
  p.telekom.bands=[null,null];await p.toggleBand(0);assert.equal(sent.length,2);

@@ -21,7 +21,7 @@ from .dashboard_data import describe_entity,channel_rows,interfaces,measurements
 _LOGGER=logging.getLogger(__name__)
 _KEY=f"{DOMAIN}.sidebar"
 _PATHS=("casa-modem","casa-modem-modems","casa-modem-monitor")
-_ASSET="/casa_network_assets/panel-0.6.7.js"
+_ASSET="/casa_network_assets/panel-0.6.8.js"
 
 @dataclass
 class PanelState:
@@ -61,7 +61,7 @@ async def async_add_entry(hass,entry):
                 await panel_custom.async_register_panel(hass,frontend_url_path=path,
                     webcomponent_name="casa-modem-panel",sidebar_title="Casa Modem",
                     sidebar_icon="mdi:router-network",module_url=_ASSET,require_admin=True,
-                    config={"version":"0.6.7"})
+                    config={"version":"0.6.8"})
             except ValueError:
                 # Another integration may register the same route during startup.
                 continue
@@ -136,7 +136,7 @@ def build_snapshot(hass):
           "measurements":measurements(raw),"events":documents_log(raw),
           "nat_rules":nat_rules(raw) if model!="sagemcom_fast3896" or ((raw.get("network") or {}).get("mode")=="router" and (raw.get("network") or {}).get("bridge_mode")=="OFF") else None,
           "clients":client_snapshot(raw,model,age,pending)})
-    return {"entries":output,"version":"0.6.7"}
+    return {"entries":output,"version":"0.6.8"}
 
 @websocket_api.websocket_command({"type":f"{DOMAIN}/dashboard"})
 @websocket_api.require_admin
@@ -234,12 +234,20 @@ async def ws_primary_wifi(hass, connection, msg):
         return
     state.wifi_busy.add(key)
     try:
-        try:
-            await hass.async_add_executor_job(coord.client.set_primary, band, wanted)
-        finally:
-            await coord.async_refresh()
-        if key not in state.entries or _primary_states(entry, coord)[band] is not wanted:
+        # set_primary verifies the saved profile on the modem before returning True.
+        # A second full DOCSIS poll would make Wi-Fi wait for unrelated timeouts.
+        verified = await hass.async_add_executor_job(coord.client.set_primary, band, wanted)
+        if (verified is not True or key not in state.entries or entry.runtime_data is not coord
+                or entry.options.get("factory_reset_pending")):
             raise ValueError("Unconfirmed state")
+        if coord.last_update_success and coord.data:
+            prefix = "wifi_24" if band == 0 else "wifi_5"
+            # Preserve the last full poll timestamp and all other measurements.
+            coord.async_set_updated_data({
+                **coord.data,
+                prefix+"_primary_enabled": wanted,
+                prefix+"_status": "Bekapcsolva" if wanted else "Kikapcsolva",
+            })
     except Exception:
         connection.send_error(msg["id"], "unverified", "Verify Wi-Fi state on the modem")
     else:
