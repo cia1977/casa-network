@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.6.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.7.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -164,6 +164,17 @@ with sync_playwright() as pw:
     assert page.locator('[data-device]:visible').count()==17
     page.locator('[data-more]').click()
     assert page.locator('[data-device]:visible').count()==10
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
+      p.inventory.nvr={host:'192.168.1.42',model:'DS-7108NI-Q1/8P',free:2048,disk:'ok',
+       channels:Array.from({length:8},(_,i)=>({id:i+1,name:'PoE <img>',online:i===0?true:i===1?false:null}))};
+      p.draw()
+    }""")
+    page.locator('[data-fold="nvr"]').click(timeout=3000)
+    assert '1 online · 1 offline · 6 ismeretlen' in page.locator('.nvr').inner_text()
+    assert page.locator('.nvr .twig').count()==8 and page.locator('.nvr img').count()==0
+    assert page.locator('[data-device]').count()==18
+    page.set_viewport_size(dict(width=390,height=850))
+    assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=390
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');
       window.viewerCalls=[];
       p.hass={user:{is_admin:false},panels:{},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},

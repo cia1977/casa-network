@@ -80,6 +80,12 @@ async def async_setup_entry(hass, entry):
         frontend.async_remove_panel(hass, PATH)
         raise
     await dashboard.async_overview(hass,True)
+    if entry.data.get("nvr"):
+        from .nvr import Recorder
+        recorder = Recorder(entry.data["nvr"])
+        entry.runtime_data["nvr"] = recorder
+        entry.async_on_unload(async_track_time_interval(hass, recorder.refresh, timedelta(seconds=60)))
+        hass.async_create_task(recorder.refresh())
     if poller:
         async def sample_map(_now=None):
             monitor = entry.runtime_data.get("deco")
@@ -179,6 +185,7 @@ def ws_inventory(hass, connection, msg):
             devices = poller.router.inventory
         connection.send_result(msg["id"], {
             "deco": runtime["deco"].data if runtime.get("deco") else None,
+            "nvr": runtime["nvr"].data if runtime.get("nvr") else None,
             "devices": devices, "direct": bool(poller), "book": runtime["book"].view(), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,
         })

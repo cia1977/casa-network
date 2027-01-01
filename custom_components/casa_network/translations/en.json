@@ -346,7 +346,9 @@
           "tplink": "TP-Link TL-SG1024DE",
           "remove_tplink": "Disconnect TP-Link",
           "deco": "TP-Link Deco · direct connection",
-          "remove_deco": "Disconnect Deco"
+          "remove_deco": "Disconnect Deco",
+          "nvr": "Hikvision NVR · ISAPI",
+          "remove_nvr": "Disconnect NVR"
         }
       },
       "kaon_pinned": {
@@ -403,6 +405,27 @@
       "remove_deco": {
         "title": "Disconnect Deco",
         "description": "Remove saved Deco credentials and keep the other connections."
+      },
+      "nvr": {
+        "title": "Hikvision DS-7108NI-Q1/8P",
+        "description": "Use the recorder LAN address. HTTPS (443) by default. HTTP (80) is unencrypted. Use only on a trusted LAN. No automatic downgrade.",
+        "data": {
+          "host": "NVR IPv4",
+          "http": "Use unencrypted HTTP instead of HTTPS"
+        }
+      },
+      "nvr_login": {
+        "title": "Hikvision NVR",
+        "description": "{host} · {transport}\n\nVerify the HTTPS fingerprint against the recorder certificate. HTTP is unencrypted. Use a separate read-only local account. HA stores credentials locally, including in backups.",
+        "data": {
+          "username": "Username",
+          "password": "Password",
+          "confirm": "I verified the connection and authorize login"
+        }
+      },
+      "remove_nvr": {
+        "title": "Disconnect NVR",
+        "description": "Remove the saved login without modifying the recorder."
       }
     },
     "error": {
@@ -514,7 +537,13 @@
       "deco_api": "Deco rejected the request.",
       "deco_sdk": "Deco library unavailable.",
       "deco_model": "A single Deco unit is required.",
-      "deco_confirm": "Password and fingerprint confirmation required."
+      "deco_confirm": "Password and fingerprint confirmation required.",
+      "nvr_confirm": "Enter credentials and confirm.",
+      "nvr_connect": "Check recorder IP and protocol.",
+      "nvr_api": "Invalid ISAPI response.",
+      "nvr_auth": "Login or access denied.",
+      "nvr_model": "Expected DS-7108NI-Q1.",
+      "nvr_pin": "Recorder certificate changed."
     },
     "abort": {
       "already_configured": "This modem or IP is already configured. Remove the old entry first.",

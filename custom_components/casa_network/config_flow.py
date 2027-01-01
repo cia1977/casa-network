@@ -41,7 +41,9 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_overview_settings(self, user_input=None):
         entry = self._get_reconfigure_entry()
         if user_input is None:
-            choices = ["direct","tplink"]
+            choices = ["direct","tplink","nvr"]
+            if "nvr" in entry.data:
+                choices.append("remove_nvr")
             if "srm" in entry.data or "deco" in entry.data:
                 choices.append("deco")
             if "deco" in entry.data:
@@ -54,6 +56,60 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
                 choices.extend(["kaon", "manual_modem"])
             return self.async_show_menu(step_id="overview_settings", menu_options=choices + ["disconnect"])
         return await self.async_step_direct(user_input)
+
+    async def async_step_nvr(self,user_input=None):
+        from .deco import address, fingerprint, DecoFailure
+        entry=self._get_reconfigure_entry()
+        saved=entry.data.get("nvr",{})
+        poller=(getattr(entry,"runtime_data",None) or {}).get("poller")
+        candidates=[d["ip"] for d in (getattr(getattr(poller,"router",None),"inventory",None) or [])
+                    if d["online"] and d["ip"] and any(k in (d.get("name") or "").lower() for k in ("nvr","dvr"))]
+        errors={}
+        if user_input is not None:
+            try:
+                self._nvr_host=address(user_input["host"])
+                self._nvr_pin="" if user_input["http"] else await self.hass.async_add_executor_job(fingerprint,self._nvr_host)
+            except DecoFailure as err:
+                errors["base"]="tp_host" if str(err)=="tp_host" else "nvr_connect"
+            else:
+                return await self.async_step_nvr_login()
+        return self.async_show_form(step_id="nvr",errors=errors,data_schema=vol.Schema({
+            vol.Required("host",default=saved.get("host",candidates[0] if len(candidates)==1 else "")):str,
+            vol.Required("http",default=False):bool,
+        }))
+
+    async def async_step_nvr_login(self,user_input=None):
+        from .nvr import Recorder
+        entry=self._get_reconfigure_entry()
+        errors={}
+        if user_input is not None:
+            if not (user_input["confirm"] and user_input["username"].strip() and user_input["password"]):
+                errors["base"]="nvr_confirm"
+            else:
+                cfg=dict(host=self._nvr_host,pin=self._nvr_pin,username=user_input["username"].strip(),
+                         password=user_input["password"])
+                monitor=Recorder(cfg)
+                await monitor.refresh()
+                if "error" in monitor.data:
+                    errors["base"]=monitor.data["error"]
+                else:
+                    return self.async_update_reload_and_abort(entry,data_updates={"nvr":cfg},
+                                                               reload_even_if_entry_is_unchanged=True)
+        return self.async_show_form(step_id="nvr_login",errors=errors,
+            description_placeholders={"host":self._nvr_host,"transport":("HTTPS · SHA-256 "+self._nvr_pin if self._nvr_pin else "HTTP · Digest")},
+            data_schema=vol.Schema({
+                vol.Required("username",default=entry.data.get("nvr",{}).get("username","")):str,
+                vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                vol.Required("confirm",default=False):bool,
+            }))
+
+    async def async_step_remove_nvr(self,user_input=None):
+        entry=self._get_reconfigure_entry()
+        if user_input is None:
+            return self.async_show_form(step_id="remove_nvr",data_schema=vol.Schema({}))
+        data=dict(entry.data)
+        data.pop("nvr",None)
+        return self.async_update_reload_and_abort(entry,data=data)
 
     async def async_step_deco(self,user_input=None):
         from .deco import address, fingerprint, DecoFailure

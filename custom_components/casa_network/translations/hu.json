@@ -346,7 +346,9 @@
           "tplink": "TP-Link TL-SG1024DE",
           "remove_tplink": "TP-Link leválasztása",
           "deco": "TP-Link Deco · közvetlen kapcsolat",
-          "remove_deco": "Deco leválasztása"
+          "remove_deco": "Deco leválasztása",
+          "nvr": "Hikvision NVR · ISAPI",
+          "remove_nvr": "NVR leválasztása"
         }
       },
       "kaon_pinned": {
@@ -403,6 +405,27 @@
       "remove_deco": {
         "title": "Deco leválasztása",
         "description": "A mentett Deco-belépést eltávolítjuk. A router és a switch beállításai megmaradnak."
+      },
+      "nvr": {
+        "title": "Hikvision DS-7108NI-Q1/8P",
+        "description": "Az NVR helyi címe szükséges. Alapértelmezés a HTTPS (443). A HTTP (80) titkosítatlan, csak megbízható helyi hálózaton használd. Nincs automatikus visszaváltás.",
+        "data": {
+          "host": "NVR IPv4",
+          "http": "Titkosítatlan HTTP engedélyezése HTTPS helyett"
+        }
+      },
+      "nvr_login": {
+        "title": "Hikvision NVR",
+        "description": "{host} · {transport}\n\nHTTPS esetén ellenőrizd az ujjlenyomatot a rögzítő tanúsítványán. HTTP esetén a kapcsolat titkosítatlan. Külön, olvasási jogosultságú helyi fiókot használj. A jelszót a Home Assistant helyben tárolja, mentésbe is kerülhet.",
+        "data": {
+          "username": "Felhasználónév",
+          "password": "Jelszó",
+          "confirm": "Ellenőriztem a kapcsolatot és engedélyezem a belépést"
+        }
+      },
+      "remove_nvr": {
+        "title": "NVR leválasztása",
+        "description": "A helyi NVR-belépés törlése. A rögzítő beállításai megmaradnak."
       }
     },
     "error": {
@@ -514,7 +537,13 @@
       "deco_api": "A Deco elutasította a kérést.",
       "deco_sdk": "A Deco könyvtár nem érhető el.",
       "deco_model": "Egyetlen Deco egység szükséges.",
-      "deco_confirm": "Jelszó és az ujjlenyomat megerősítése szükséges."
+      "deco_confirm": "Jelszó és az ujjlenyomat megerősítése szükséges.",
+      "nvr_confirm": "Add meg a belépési adatokat és erősítsd meg a kapcsolatot.",
+      "nvr_connect": "A rögzítő nem érhető el. Ellenőrizd az IP-címet és a protokollt.",
+      "nvr_api": "Érvénytelen ISAPI-válasz.",
+      "nvr_auth": "A belépést vagy a hozzáférést elutasították.",
+      "nvr_model": "A rögzítő típusa nem DS-7108NI-Q1.",
+      "nvr_pin": "A rögzítő tanúsítványa megváltozott."
     },
     "abort": {
       "already_configured": "Ez a modem vagy IP-cím már szerepel egy integrációban. Előbb távolítsd el a régi integráció bejegyzését.",
