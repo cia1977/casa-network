@@ -52,6 +52,38 @@ samples=counters({9})
 samples[-1]=(19,samples[-1][1])
 assert analyse(samples,cfg["links"])["reason"]=="timing"
 
+def traffic(series):
+    data=counters(set())
+    for i,(_,ports) in enumerate(data):
+        for port,(rx,tx) in zip(ports,series):
+            port.update(rx=sum(rx[:i]),tx=sum(tx[:i]))
+    return data
+
+# Shared outbound traffic obscures two distinct replies.
+common=[
+    ([727,812,712,725,802],[456,516,414,439,491]),
+    ([5,6,3,7,3],[15,44,17,26,29]),
+    ([9,16,6,22,10],[16,47,16,30,29]),
+    ([0]*5,[16,40,16,17,28]),
+]
+result=analyse(traffic(common),{})
+assert result["port"]==12 and result["diagnostics"][2]["filtered"]==[1,7,0,13,1]
+assert analyse(traffic(common),{"12":"saved"})["reason"]!="match"
+assert analyse(traffic(common),{"24":"saved"})["reason"]=="partial"
+for index in (1,3):
+    invalid=traffic(common)
+    for _,ports in invalid[index+1:]:
+        ports[2]["tx"]-=5
+    assert analyse(invalid,{})["reason"]=="partial"
+assert analyse(traffic([common[2],*common[1:]]),{})["reason"]!="match"
+busy=[
+    ([820,750,807,742,717],[495,475,459,440,423]),
+    ([0,2,1,2,0],[19,52,14,25,15]),
+    ([9,10,12,10,9],[30,45,13,25,15]),
+    ([0]*5,[30,44,13,24,15]),
+]
+assert analyse(traffic(busy),{})["reason"]=="noise"
+
 async def main():
     store=AsyncMock()
     book=Book(store)

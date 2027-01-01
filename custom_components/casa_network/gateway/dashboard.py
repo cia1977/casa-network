@@ -21,7 +21,7 @@ from .dashboard_data import describe_entity,channel_rows,interfaces,measurements
 _LOGGER=logging.getLogger(__name__)
 _KEY=f"{DOMAIN}.sidebar"
 _PATHS=("casa-modem","casa-modem-modems","casa-modem-monitor")
-_ASSET="/casa_network_assets/panel-0.8.15.js"
+_ASSET="/casa_network_assets/panel-0.8.16.js"
 
 @dataclass
 class PanelState:
@@ -81,7 +81,7 @@ async def _register_route(hass,state):
             await panel_custom.async_register_panel(hass,frontend_url_path=path,
                 webcomponent_name="casa-modem-panel",sidebar_title=None if state.overview else "Casa Modem",
                 sidebar_icon="mdi:router-network",module_url=_ASSET,require_admin=True,
-                config={"version":"0.8.15"})
+                config={"version":"0.8.16"})
         except ValueError:
             # Another integration may register the same route during startup.
             continue
@@ -161,7 +161,7 @@ def build_snapshot(hass):
           "measurements":measurements(raw),"events":documents_log(raw),
           "nat_rules":nat_rules(raw) if model!="sagemcom_fast3896" or ((raw.get("network") or {}).get("mode")=="router" and (raw.get("network") or {}).get("bridge_mode")=="OFF") else None,
           "clients":client_snapshot(raw,model,age,pending)})
-    return {"entries":output,"version":"0.8.15"}
+    return {"entries":output,"version":"0.8.16"}
 
 @websocket_api.websocket_command({"type":f"{DOMAIN}/dashboard"})
 @websocket_api.require_admin

@@ -30,6 +30,23 @@ def targets(rows, book, exclude):
     return result
 
 
+def filtered_tx(row, details):
+    """Estimate common egress from two or more quiet, independent peers."""
+    peers = [d["tx"] for d in details if d is not row and not d["rx_ok"]]
+    if len(peers) < 2:
+        return None
+    floor = [min(values) for values in zip(*peers)]
+    # Require the same two references to track the floor across all windows.
+    close = [peer for peer in peers if all(v-base <= 10 for v,base in zip(peer,floor))]
+    if len(close) < 2 or max(floor)-min(floor) < 5:
+        return None
+    signal = [v-base for v,base in zip(row["tx"],floor)]
+    if all(abs(v-count) <= 2 and raw >= count
+           for v,count,raw in zip(signal,PATTERN,row["tx"])):
+        return signal
+    return None
+
+
 def analyse(samples, reserved):
     details = []
     def result(reason, **kwargs):
@@ -89,6 +106,14 @@ def analyse(samples, reserved):
         return result("multiple")
     if possible:
         return result("match", port=possible[0])
+    # Only rescue a unique RX match. Never infer a port from TX alone.
+    replies = [d for d in details if d["rx_ok"]]
+    if len(replies) == 1:
+        row = replies[0]
+        signal = filtered_tx(row, details)
+        if signal is not None:
+            row["filtered"] = signal
+            return result("match", port=row["port"])
     if partial:
         return result("partial")
     return result("noise" if noisy else "absent")

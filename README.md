@@ -126,3 +126,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Aktív portteszt és közös switchágak](notes/v0.8.14.md) · Kézi indítás, jóváhagyható párosítások és több eszköz egy porton.
 
 [Aktív portteszt részletei](notes/v0.8.15.md) · Portonkénti csomagszámok és az elmaradt javaslatok okai.
+
+[Portteszt közös háttérforgalom szűrésével](notes/v0.8.16.md) · Részleges találatok portszámmal.

@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.15.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.16.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -244,12 +244,13 @@ with sync_playwright() as pw:
       p.inventory.devices.push(...rows);
       p.inventory.nvr.doors=rows;
       p.ports.clients.push(...rows);
-      p.ports.test={state:'done',remaining:2,results:rows.map(x=>({...x,port:10,reason:'match',diagnostics:[{port:10,rx:[0,7,0,13,0],tx:[1,8,1,14,1],rx_ok:true,tx_ok:true}]}))};
+      p.ports.test={state:'done',remaining:2,results:rows.map(x=>({...x,port:10,reason:'match',diagnostics:[{port:10,rx:[0,7,0,13,0],tx:[1,8,1,14,1],rx_ok:true,tx_ok:false,filtered:[1,7,0,13,1]}]}))};
       p.ports.ports[9].speed=100;
       p.links[24]='router';
       p.tab=4;p.draw();
     }""")
     page.locator('[data-fold^="test-"]').first.click(timeout=4000)
+    assert 'Szűrt TX · 1 · 7 · 0 · 13 · 1 ✓' in page.locator('details[open] .twig').first.inner_text()
     assert '0 · 7 · 0 · 13 · 0 ✓' in page.locator('details[open] .twig').first.inner_text()
     page.locator('[data-confirm-port="10"]').click(timeout=4000)
     page.locator('[data-detach="10"]').first.wait_for(timeout=4000)
