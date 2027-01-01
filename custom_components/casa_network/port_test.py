@@ -215,26 +215,55 @@ def rx_port(row):
     return port
 
 
+def direct_port(row):
+    """Elimination is never a direct vote, including in older saved tests."""
+    return row.get("port") or (row.get("hint") if row.get("evidence") == "paired"
+                               else rx_port(row))
+
+
+def compatible(row, port):
+    # A busy alternative is not proof of movement. Both bursts must still
+    # fit the live counters before presenting an earlier port for review.
+    sample = next((d for d in row.get("diagnostics",[]) if d["port"] == port), None)
+    if not sample or sample.get("issue"):
+        return False
+    rx, tx = sample.get("rx",[]), sample.get("tx",[])
+    return (len(rx) == len(tx) == len(PATTERN)
+            and all(min(rx[i],tx[i]) >= PATTERN[i] and
+                    rx[i] > min(rx[i-1],rx[i+1]) for i in (1,3)))
+
+
 def review(row, history):
     item = summarize(row, history)
+    votes = [direct_port(r) for r in history if direct_port(r)]
+    current = direct_port(row)
+    if len(set(votes + ([current] if current else []))) > 1:
+        for key in ("port","hint","confidence","evidence","hits"):
+            item.pop(key,None)
+        item["reason"] = "conflict"
+        return item
     if item.get("port") or item.get("reason") == "conflict":
         return item
     busy = row.get("evidence") == "busy"
-    port = row.get("hint") if busy else rx_port(row)
-    if not port:
+    if not current and votes and row.get("reason") in ("noise","absent","partial"):
+        item.pop("hint",None)
+        item.pop("evidence",None)
+        item.pop("hits",None)
+        port = votes[0]
+        if (not any(d.get("rx_ok") or d.get("tx_ok") for d in row.get("diagnostics",[]))
+                and compatible(row,port)):
+            item.update(rx=port, hint=port, hits=len(votes), prior=True)
+            if len(votes) >= 2:
+                item.update(review=port,basis="history")
+        else:
+            item["reason"]="unconfirmed"
         return item
-    votes = set()
-    for prev in history:
-        votes.update(v for v in (prev.get("port"), prev.get("hint"), rx_port(prev)) if v)
-    if votes - {port}:
-        item.update(reason="conflict", hint=port)
-    elif busy:
-        item.update(review=port, basis="busy")
-    else:
-        count = sum(rx_port(prev) == port for prev in history)
-        item.update(rx=port, hits=count)
-        if count >= 2:
-            item.update(review=port, basis="rx")
+    if busy:
+        item.update(review=row["hint"],basis="busy")
+    elif current:
+        item.update(rx=current, hits=len(votes))
+        if len(votes) >= 2:
+            item.update(review=current,basis="rx")
     return item
 
 
@@ -263,6 +292,12 @@ def group_reviews(rows, doors, book, clients):
                 row["shared"] = True
                 if row.get("rx") and not row.get("review"):
                     row.update(review=int(key),basis="shared")
+        # Devices independently identified on the same port form one branch.
+        # Keep the entire group manual when one member needs review.
+        ready = [r for r in peers if r.get("port") or r.get("review")]
+        if len(ready) > 1 or linked:
+            for row in ready:
+                row["shared"] = True
         # A mixed pair must be presented together, outside the bulk action.
         if any(r.get("shared") and r.get("review") for r in peers):
             for row in peers:
@@ -336,6 +371,11 @@ class PortTest:
             self.job.cancel()
 
     def after_save(self, before, after):
+        # Book edits are serialized. While measuring, recheck every target
+        # against the live book instead of cancelling unrelated probes.
+        if self.status.get("state") == "running" and self.status["revision"] == before["revision"]:
+            self.status["revision"] = after["revision"]
+            return
         # Keep unrelated fresh results usable after accepting one proposal.
         if self.status.get("state") != "done" or self.status.get("revision") != before["revision"]:
             return
@@ -375,13 +415,17 @@ class PortTest:
             latest = {r["mac"]: r for r in self.history if valid.get(r["ip"]) == r["mac"]}
             if latest:
                 result["state"] = "archive"
-                result["results"] = [summarize(r,self.recent(r)) for r in latest.values()]
+                for row in latest.values():
+                    item = review(row,self.recent(row))
+                    item.pop("review",None)
+                    result["results"].append(item)
         result["cooldown"]=max(0,int(self.until-monotonic()+0.99))
         return result
 
     async def run(self,candidates):
         try:
-            for ip,mac in candidates.items():
+            for index,(ip,mac) in enumerate(candidates.items()):
+                self.status["processed"] = index
                 if self.book.data["revision"]!=self.status["revision"]:
                     self.status["state"]="changed"
                     return
@@ -393,12 +437,16 @@ class PortTest:
                         self.status["state"]="switch"
                         return
                     result=await self.read(self.switch.settings,lambda fetch:self.measure(ip,mac,fetch))
-                self.status["results"].append(dict(mac=mac,ip=ip,**result))
+                if self.candidates().get(ip) == mac and result.get("reason") != "changed":
+                    self.status["results"].append(dict(mac=mac,ip=ip,**result))
                 await asyncio.sleep(0.3)
             if self.book.data["revision"] != self.status["revision"]:
                 self.status["state"]="changed"
                 return
             try:
+                valid = self.candidates()
+                self.status["results"] = [r for r in self.status["results"]
+                                          if valid.get(r["ip"]) == r["mac"]]
                 await self.record(self.status["results"])
             except Exception:
                 self.status["unsaved"] = True

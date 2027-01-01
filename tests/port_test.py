@@ -143,6 +143,29 @@ assert saved.status["revision"]==1
 saved.after_save(dict(cfg,revision=1),dict(cfg,links={**cfg["links"],"10":b},branches={"10":[c]},revision=2))
 assert saved.status["revision"]==2
 
+# Recreate two previously identified endpoints and a busy unrelated link.
+def latest(endpoint, rx, tx, busy=False):
+    sample=dict(endpoint,reason="noise",diagnostics=[dict(port=10,rx=rx,tx=tx)])
+    if busy:
+        sample.update(evidence="busy",hint=9)
+    return sample
+
+inside=latest(one,[4,8,3,13,3],[16,19,37,28,30])
+outside=latest(two,[3,11,8,17,9],[44,20,26,35,38],True)
+recorder=dict(video,**rows[3])
+observations=[review(inside,[one,inside]),review(outside,[two,two,outside]),
+              review(recorder,[recorder]*3)]
+group(observations,set(),dict(cfg,labels={"10":"Hikvision PoE"}),rows)
+assert [r.get("review") for r in observations]==[10,10,9]
+assert all(r["shared"] and r["prior"] and "port" not in r for r in observations[:2])
+assert observations[2]["basis"]=="busy"
+assert review(two,[outside,two,two])["review"]==10
+silent=latest(two,[0]*5,[0]*5,True)
+assert review(silent,[two,two,silent])["reason"]=="unconfirmed"
+assert "review" not in review(silent,[two,two,silent])
+assert review(outside,[inbound(11,rows[2]),two,outside])["reason"]=="conflict"
+assert "review" not in review(outside,[two,outside])
+
 async def main():
     store=AsyncMock()
     book=Book(store)
@@ -181,6 +204,28 @@ async def main():
     restored_test.history[0]["at"]=0
     restored_test.prune()
     assert len(restored_test.history)==3
+    # A user maps a device during the first burst. Only that MAC drops
+    # out, and the next endpoint is measured with the current settings.
+    for saved_mac in (b,c,d):
+        live=Book(AsyncMock())
+        await live.edit(0,cfg)
+        monitor=lib["PortTest"](obj.switch,live,obj.exclude,read)
+        async def edit_on_echo(ip,count):
+            if live.data["revision"]==1:
+                before=live.view()
+                after=await live.edit(1,dict(cfg,links={**cfg["links"],"10":saved_mac}))
+                monitor.after_save(before,after)
+            return True
+        g["echo"]=AsyncMock(side_effect=edit_on_echo)
+        assert monitor.start(hass)
+        await monitor.job
+        current=monitor.view()
+        assert current["state"]=="done" and current["revision"]==2
+        expected={b,c}-{saved_mac}
+        assert {r["mac"] for r in current["results"]}==expected
+        assert {r["mac"] for r in monitor.history}==expected
+        assert all(r["port"]==9 for r in current["results"])
+        assert g["echo"].await_count=={b:3,c:2,d:4}[saved_mac]
     grouped=dict(cfg,links={**cfg["links"],"9":b},branches={"9":[c]})
     for invalid in ({"9":[a]},{"9":[b]},{"9":[c,c]},{"24":[c]},{"20":[d]}):
         try: await book.edit(1,dict(grouped,branches=invalid))

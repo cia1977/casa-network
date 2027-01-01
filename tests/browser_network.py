@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.18.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.19.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -288,7 +288,7 @@ with sync_playwright() as pw:
       for(const i of [9,11,23])p.ports.ports[i-1].speed=100;
       p.ports.test={state:'done',revision:p.book.revision,remaining:4,results:[
         {...more[0],review:11,shared:true,basis:'shared',reason:'partial',diagnostics:[{port:11,rx:[1],tx:[1]}]},
-        {...more[1],review:11,shared:true,basis:'rx',reason:'partial'},
+        {...more[1],review:11,shared:true,basis:'history',prior:true,reason:'partial'},
         {...more[2],review:9,reason:'noise',hint:9,evidence:'busy',basis:'busy'},
         {...more[3],review:23,reason:'partial',basis:'rx'}]};
       p.draw()
@@ -306,6 +306,11 @@ with sync_playwright() as pw:
     assert page.evaluate("document.querySelector('casa-network-panel').members(11).length")==2
     assert page.locator('[data-port="11"] .port-icon').get_attribute('icon')=='mdi:switch'
     assert page.locator('[data-port="24"] .port-icon').get_attribute('icon')=='mdi:router-network'
+    page.locator('[data-fold="paired"]').click(timeout=4000)
+    branch=page.locator('[data-paired="11"]')
+    assert all(name in branch.inner_text() for name in ('Endpoint 6','Endpoint 7'))
+    branch.click(timeout=4000)
+    assert page.locator('[data-port="11"]').get_attribute("aria-pressed")=="true"
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.ports.test.state='archive';p.draw()}""")
     assert page.locator('[data-confirm-port]').count()==0
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');

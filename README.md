@@ -132,3 +132,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Több mérés és közös ágak](notes/v0.8.17.md) · Egyezési szintek, forgalmas portok, helyi előzmények és együttes mentés.
 
 [Külön jóváhagyható porttippek](notes/v0.8.18.md) · Ismétlődő RX-minták, kaputelefonok, kizárásos tippek és portikonok.
+
+[Közös ágak és folytatható portteszt](notes/v0.8.19.md) · Korábbi közvetlen egyezések, párosítás mérés közben és portonként csoportosított eszközök.
