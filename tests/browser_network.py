@@ -144,6 +144,7 @@ with sync_playwright() as pw:
     page.locator('dialog input').fill('Nappali <img>')
     page.locator('dialog select').select_option('cellphone')
     page.locator('dialog button[value="save"]').click()
+    page.locator('.tree .twig').filter(has_text='Nappali <img>').wait_for(state='visible',timeout=4000)
     assert 'Nappali <img>' in page.locator('.tree').inner_text()
     assert page.locator('.tree img').count()==0
     for width in [390,768,1440]:
