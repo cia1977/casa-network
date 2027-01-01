@@ -134,3 +134,7 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Külön jóváhagyható porttippek](notes/v0.8.18.md) · Ismétlődő RX-minták, kaputelefonok, kizárásos tippek és portikonok.
 
 [Közös ágak és folytatható portteszt](notes/v0.8.19.md) · Korábbi közvetlen egyezések, párosítás mérés közben és portonként csoportosított eszközök.
+
+## [Portforgalom és értesítések – 0.9.0](notes/v0.9.0.md)
+
+A TL-SG1024DE csomagszámlálói alapján készül a grafikon. A Mbit/s becslés. Az újraindítás külön engedélyezhető, a portok beállításait az integráció nem módosítja. A megvalósításhoz áttekintett közösségi projektek [Aohzan](https://github.com/Aohzan/hass-tplink-easysmartswitch), [vmakeev](https://github.com/vmakeev/hass_tplink_easy_smart) és [amosyuen](https://github.com/amosyuen/ha-tplink-deco).

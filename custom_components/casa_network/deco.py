@@ -109,7 +109,14 @@ def snapshot(host, nodes, rows):
             ip = str(IPv4Address(c.ip))
         except ValueError:
             ip = ""
-        members[key] = dict(ip=ip, name=c.name[:64], band=band)
+        item = members[key] = dict(ip=ip, name=c.name[:64], band=band)
+        for attribute in ("down_speed","up_speed"):
+            rate = getattr(c,attribute,None)
+            if type(rate) in (int,float) and 0 <= rate < 1e9:
+                item[attribute] = rate
+        interface = getattr(c,"interface","")
+        if interface in ("main","guest","iot"):
+            item["interface"] = interface
     return dict(mac=mac(unit.mac), ip=host, model=unit.device_model[:40], members=members)
 
 

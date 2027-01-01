@@ -1,11 +1,11 @@
-"""Casa Network local, read-only overview."""
+"""Casa Network local network overview."""
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 from datetime import timedelta
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
-from .tplink import Ports, read_ports
+from .tplink import Ports, SwitchError
 from .port_test import PortTest
 from .network_book import Book, LinkWatch
 from .identity import inventory_names
@@ -61,9 +61,15 @@ async def async_setup_entry(hass, entry):
     if poller and entry.data.get("tplink"):
         book.adopt_router_label()
     entry.runtime_data = {"book": book, "sources": sources, "poller": poller, "modem": modem}
+    if entry.data.get("tplink"):
+        ports = Ports(entry.data["tplink"])
+        ports.history.store = Store(hass,1,f"casa_network.traffic_{entry.entry_id}",private=True)
+        await ports.history.load()
+        entry.runtime_data["tplink"] = ports
     if DOMAIN not in hass.data:
         websocket_api.async_register_command(hass, ws_meter_ids)
         websocket_api.async_register_command(hass, ws_ports)
+        websocket_api.async_register_command(hass, ws_switch_restart)
         websocket_api.async_register_command(hass, ws_port_test)
         websocket_api.async_register_command(hass, ws_edit_book)
         websocket_api.async_register_command(hass, ws_inventory)
@@ -167,8 +173,15 @@ async def async_setup_entry(hass, entry):
                 return rows
             return None
 
-        ports = Ports(entry.data["tplink"], clients, poller.router.take_packets if poller else lambda: None)
-        entry.runtime_data["tplink"] = ports
+        from homeassistant.components import persistent_notification
+        def alert(port, message):
+            persistent_notification.async_create(hass, message,
+                title=f"Casa Network · TP-Link · {port}. port",
+                notification_id=f"casa_switch_{entry.entry_id}_{port}")
+        ports.clients = clients
+        ports.notify = alert
+        if poller:
+            ports.traffic = poller.router.take_packets
         if poller:
             from homeassistant.components import network
             try:
@@ -188,7 +201,7 @@ async def async_setup_entry(hass, entry):
                     addresses.add(ip)
                 return skip
             history = Store(hass, 1, f"casa_network.port_tests_{entry.entry_id}", private=True)
-            test = PortTest(ports,book,excluded,read_ports,history)
+            test = PortTest(ports,book,excluded,ports.session.read,history)
             if recorder := entry.runtime_data.get("nvr"):
                 test.doors = set(recorder.cfg.get("doors") or [])
             await test.load()
@@ -300,6 +313,29 @@ def ws_port_test(hass,connection,msg):
     connection.send_error(msg["id"],"not_ready","No available test")
 
 
+@websocket_api.websocket_command({"type":"casa_network/switch_restart","entry_id":str,"confirm":str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_switch_restart(hass,connection,msg):
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.entry_id != msg["entry_id"]:
+            continue
+        data = getattr(entry,"runtime_data",None)
+        switch = data.get("tplink") if isinstance(data,dict) else None
+        if not switch or msg["confirm"] != "RESTART" or switch.settings.get("allow_reboot") is not True:
+            break
+        test = data.get("port_test")
+        if test and test.job:
+            break
+        try:
+            await switch.restart()
+        except SwitchError:
+            break
+        connection.send_result(msg["id"], {"sent":True})
+        return
+    connection.send_error(msg["id"], "restart_unconfirmed", "Switch restart not confirmed")
+
+
 @websocket_api.websocket_command({"type":"casa_network/ports"})
 @websocket_api.require_admin
 @callback
@@ -316,6 +352,8 @@ def ws_ports(hass,connection,msg):
             if reason == "ok" and not poller.router.packet_samples and entry.data["srm"]["interval"] > 60:
                 reason = "slow"
             connection.send_result(msg["id"], {**switch.snapshot,
+                "history":switch.history.report(time()),
+                "switch_host":switch.settings["host"],
                 "test":runtime["port_test"].view() if runtime.get("port_test") else None,
                 "deco": runtime["deco"].data if runtime.get("deco") else None,
                 "traffic": dict(state=switch.match.state, reason=reason, count=len(switch.match.samples),
@@ -343,6 +381,10 @@ async def async_unload_entry(hass, entry):
             import asyncio
             test.stop()
             await asyncio.gather(job, return_exceptions=True)
+    if ports := entry.runtime_data.get("tplink"):
+        ports.stopped = True
+        async with ports.lock:
+            await ports.history.store.async_save(ports.history.dump())
     if media := entry.runtime_data.pop("media", None):
         await media.close()
     if recorder := entry.runtime_data.pop("nvr",None):
@@ -360,3 +402,4 @@ async def async_remove_entry(hass, entry):
     else:
         await Store(hass, 1, f"casa_network.map_{entry.entry_id}", private=True).async_remove()
         await Store(hass, 1, f"casa_network.port_tests_{entry.entry_id}", private=True).async_remove()
+        await Store(hass, 1, f"casa_network.traffic_{entry.entry_id}", private=True).async_remove()

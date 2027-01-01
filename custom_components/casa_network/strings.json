@@ -376,12 +376,15 @@
       },
       "tplink": {
         "title": "TP-Link TL-SG1024DE",
-        "description": "Experimental, read only. The password travels in clear text over HTTP. Use a unique password on a trusted isolated LAN. Home Assistant stores credentials locally.",
+        "description": "Monitoring with optional administrator restart. The password travels in clear text over HTTP. Use a unique password on a trusted isolated LAN. Home Assistant stores credentials locally.",
         "data": {
           "host": "Local IPv4",
           "username": "Username",
           "password": "Password",
-          "local_http": "Allow local unencrypted HTTP"
+          "local_http": "Allow local unencrypted HTTP",
+          "average_bytes": "Estimated average packet size (64–1500 bytes)",
+          "port_alerts": "Notify on packet errors and link speed drops",
+          "allow_reboot": "Allow administrator restart (interrupts the network)"
         }
       },
       "remove_tplink": {

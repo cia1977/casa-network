@@ -231,6 +231,9 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required("username",default=saved.get("username","admin")):vol.All(str,vol.Length(min=1)),
             vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             vol.Required("local_http",default=False):bool,
+            vol.Required("average_bytes",default=saved.get("average_bytes",750)):vol.All(vol.Coerce(int),vol.Range(min=64,max=1500)),
+            vol.Required("port_alerts",default=saved.get("port_alerts",True)):bool,
+            vol.Required("allow_reboot",default=saved.get("allow_reboot",False)):bool,
         }))
 
     async def async_step_remove_tplink(self,user_input=None):

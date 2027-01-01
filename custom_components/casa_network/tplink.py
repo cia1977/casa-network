@@ -1,4 +1,4 @@
-"""Read-only TL-SG1024DE port counters. No JavaScript execution or redirects."""
+"""TL-SG1024DE monitoring and opt-in restart. No JavaScript execution or redirects."""
 import asyncio
 from time import monotonic
 from datetime import datetime, timezone
@@ -33,7 +33,101 @@ def parse_ports(page):
             for i,code in enumerate(links)]
 
 
-async def read_ports(settings, measure=None):
+def system_info(page):
+    values = {}
+    for key, source in (("hardware","hardwareStr"), ("firmware","firmwareStr"), ("mac","macStr")):
+        match = re.search(r"""\b""" + source + r"""\b["']?\s*[:=]\s*["']([^"'<>\r\n]{1,96})["']""", page)
+        if match:
+            values[key] = match[1].strip()
+    return values
+
+
+class PortHistory:
+    """UTC hour -> port -> [received packets, sent packets, measured seconds]."""
+    def __init__(self, host, store=None):
+        self.host = host
+        self.store = store
+        self.hours = {}
+        self.saved_block = None
+        self.mac = None
+
+    async def load(self):
+        data = await self.store.async_load() or {}
+        if data.get("host") == self.host:
+            self.hours = data.get("hours", {})
+            self.mac = data.get("mac")
+
+    def dump(self):
+        return dict(host=self.host, hours=self.hours, mac=self.mac)
+
+    def update(self, rows, timestamp, mac=None):
+        if mac and self.mac and mac != self.mac:
+            self.hours.clear()
+        self.mac = mac or self.mac
+        hour = int(timestamp//3600)
+        self.hours = {k:v for k,v in self.hours.items() if hour-720 < int(k) <= hour}
+        for row in rows:
+            if "sample" not in row:
+                continue
+            rx,tx,seconds = row["sample"]
+            # Split the interval at UTC hour boundaries, retaining exact totals.
+            current = min(seconds, max(0, timestamp-hour*3600))
+            parts = [round(rx*current/seconds),round(tx*current/seconds),current]
+            for bucket,delta in ((hour,parts),(hour-1,[rx-parts[0],tx-parts[1],seconds-current])):
+                if delta[2] <= 0:
+                    continue
+                values = self.hours.setdefault(str(bucket),{}).setdefault(str(row["port"]),[0,0,0])
+                for i,n in enumerate(delta):
+                    values[i] += n
+        if self.store and self.saved_block != int(timestamp//300):
+            self.saved_block = int(timestamp//300)
+            self.store.async_delay_save(self.dump, 10)
+
+    def report(self, timestamp):
+        hour = int(timestamp//3600)
+        result = {}
+        for span,step in ((24,1),(168,24),(720,24)):
+            series = {}
+            for key,rows in self.hours.items():
+                age = hour-int(key)
+                if not 0 <= age < span:
+                    continue
+                for port,values in rows.items():
+                    if port not in series:
+                        series[port] = [[0,0,0] for _ in range(span//step)]
+                    point = series[port][-1-age//step]
+                    for i,value in enumerate(values):
+                        point[i] += value
+            result[str(span)] = series
+        return dict(hour=hour, series=result)
+
+
+class SwitchSession:
+    """Share only this entry's cookies. Yield to a browser after session loss."""
+    def __init__(self):
+        self.jar = None
+        self.active = False
+        self.resume = 0
+        self.info = {}
+
+    def pause(self, seconds=300):
+        self.jar = None
+        self.active = False
+        self.resume = monotonic()+seconds
+
+    async def read(self, settings, measure=None, *, reboot=False):
+        if monotonic() < self.resume:
+            raise SwitchError("tp_busy")
+        try:
+            return await read_ports(settings, measure, state=self, reboot=reboot)
+        except SwitchError as exc:
+            if str(exc) == "tp_busy" or (self.active and str(exc) == "tp_auth"):
+                self.pause()
+                raise SwitchError("tp_busy") from None
+            raise
+
+
+async def read_ports(settings, measure=None, *, state=None, reboot=False):
     try:
         addr = IPv4Address(settings["host"])
     except (ValueError,KeyError):
@@ -46,6 +140,8 @@ async def read_ports(settings, measure=None):
     async def request(path, data=None):
         async with session.request("POST" if data else "GET", base+path, data=data,
                                    allow_redirects=False,headers={"Referer":base}) as response:
+            if state and state.active and 300 <= response.status < 400:
+                raise SwitchError("tp_busy")
             if response.status in (401,403):
                 raise SwitchError("tp_auth")
             if response.status!=200:
@@ -57,16 +153,38 @@ async def read_ports(settings, measure=None):
                     raise SwitchError("tp_format")
             return body.decode("latin-1")
     try:
-        async with asyncio.timeout(32 if measure else 15), aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as session:
-            login = await request("logon.cgi",dict(username=settings["username"],password=settings["password"],logon="Login"))
-            code = re.search(r"logonInfo\s*=\s*(?:new\s+Array\s*\(|\[)\s*([0-9]+)",login)
-            if code and code[1]!="0":
-                raise SwitchError("tp_busy" if code[1] in ("3","4") else "tp_auth")
+        jar = state.jar if state is not None else None
+        if jar is None:
+            jar = aiohttp.CookieJar(unsafe=True)
+            if state is not None:
+                state.jar = jar
+        async with asyncio.timeout(32 if measure else 15), aiohttp.ClientSession(cookie_jar=jar) as session:
+            if not state or not state.active:
+                login = await request("logon.cgi",dict(username=settings["username"],password=settings["password"],logon="Login"))
+                code = re.search(r"logonInfo\s*=\s*(?:new\s+Array\s*\(|\[)\s*([0-9]+)",login)
+                if code and code[1]!="0":
+                    raise SwitchError("tp_busy" if code[1] in ("3","4") else "tp_auth")
             info = await request("SystemInfoRpm.htm")
             if not re.search(r"\bTL-SG1024DE\b",info,re.I):
-                raise SwitchError("tp_format")
+                raise SwitchError("tp_busy" if state and state.active else "tp_format")
+            details = system_info(info)
+            if reboot:
+                if (not state or settings.get("allow_reboot") is not True
+                        or not details.get("mac") or details["mac"] != state.info.get("mac")):
+                    raise SwitchError("tp_identity")
+                state.pause(90)
+                response = await request("reboot.cgi", {"reboot_op":"reboot","save_op":"false"})
+                if re.search(r"logonInfo|logon\.cgi",response,re.I):
+                    raise SwitchError("tp_busy")
+                return None
+            if state:
+                state.active = True
+                state.info = details
             async def fetch():
-                return parse_ports(await request("PortStatisticsRpm.htm"))
+                page = await request("PortStatisticsRpm.htm")
+                if re.search(r"logonInfo|logon\.cgi",page,re.I) and "pkts" not in page:
+                    raise SwitchError("tp_busy")
+                return parse_ports(page)
             return await measure(fetch) if measure else await fetch()
     except (TimeoutError,aiohttp.ClientError,OSError):
         raise SwitchError("tp_connection") from None
@@ -74,6 +192,12 @@ async def read_ports(settings, measure=None):
 
 class Ports:
     def __init__(self, settings, clients=lambda: None, traffic=lambda: None):
+        self.session = SwitchSession()
+        self.history = PortHistory(settings.get("host"))
+        self.notify = lambda port,message: None
+        self.listeners = set()
+        self.speeds = {}
+        self.stopped = False
         self.traffic = traffic
         self.match = TrafficMatch()
         self.clients = clients
@@ -83,18 +207,39 @@ class Ports:
         self.last_sample=None
         self.lock=asyncio.Lock()
 
+    def publish(self):
+        for callback in tuple(self.listeners):
+            callback()
+
+    async def restart(self):
+        if (self.lock.locked() or self.stopped or self.snapshot.get("error")
+                or self.settings.get("allow_reboot") is not True):
+            raise SwitchError("tp_busy")
+        async with self.lock:
+            await self.session.read(self.settings,reboot=True)
+            self.snapshot = {**self.snapshot, "error":"tp_restart"}
+            self.last_sample = None
+            self.publish()
+
     async def refresh(self, now=None):
-        if self.lock.locked() or self.snapshot.get("error") in ("tp_auth","tp_format","tp_http","tp_host"):
+        if self.stopped or self.lock.locked() or self.snapshot.get("error") in ("tp_auth","tp_format","tp_http","tp_host"):
             return
         async with self.lock:
             try:
-                rows=await read_ports(self.settings)
+                rows=await self.session.read(self.settings)
+                if self.stopped:
+                    return
             except SwitchError as err:
                 self.match = TrafficMatch()
                 self.discovery = PortDiscovery()
                 self.last_sample=None
                 self.snapshot={**self.snapshot,"error":str(err)}
+                self.publish()
                 return
+            if (self.history.mac and self.session.info.get("mac")
+                    and self.session.info["mac"] != self.history.mac):
+                self.last_sample = None
+                self.speeds.clear()
             clients = self.clients()
             self.discovery.observe(rows, clients, monotonic())
             self.match.observe(rows, self.traffic() if clients else None, monotonic())
@@ -109,10 +254,32 @@ class Ports:
                 if (0 < elapsed <= 180 and old["enabled"] and new["enabled"]
                         and new["speed"] and old["speed"]==new["speed"]
                         and new["tx"]>=old["tx"] and new["rx"]>=old["rx"]):
-                    new["pps"]=sum(new[k]-old[k] for k in ("tx","rx"))/elapsed
+                    rx,tx = new["rx"]-old["rx"],new["tx"]-old["tx"]
+                    if max(rx,tx) <= elapsed*new["speed"]*1e6/(64*8):
+                        new.update(rx_pps=rx/elapsed,tx_pps=tx/elapsed,pps=(rx+tx)/elapsed,
+                                   sample=[rx,tx,elapsed])
                 if all(new[k]>=old[k] for k in ("tx_bad","rx_bad","tx","rx")):
                     new["errors_delta"]=sum(new[k]-old[k] for k in ("rx_bad","tx_bad"))
-            self.snapshot={"time":stamp,"ports":rows,"events":events[:40],"error":None}
+            info = self.session.info
+            for row in rows:
+                number, speed = row["port"], row["speed"]
+                previous = self.speeds.get(number)
+                issues = []
+                if speed:
+                    if previous and speed < previous:
+                        issues.append(f"A kapcsolat {previous} Mbit/s-ról {speed} Mbit/s-ra lassult.")
+                    self.speeds[number] = speed
+                if elapsed and elapsed <= 180 and row.get("errors_delta"):
+                    issues.append(f'Új hibás csomagok száma {row["errors_delta"]}.')
+                if issues and self.settings.get("port_alerts", True):
+                    self.notify(number, " ".join(issues))
+            instant = datetime.fromisoformat(stamp).timestamp()
+            self.history.update(rows,instant,info.get("mac"))
+            self.snapshot=dict(time=stamp, ports=rows, events=events[:40], error=None,
+                               system=info, average_bytes=self.settings.get("average_bytes",750),
+                               can_restart=bool(self.settings.get("allow_reboot") and info.get("mac")),
+                               alerts=self.settings.get("port_alerts",True))
+            self.publish()
 
 
 class PortDiscovery:

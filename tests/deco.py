@@ -46,3 +46,11 @@ if sys.version_info >= (3,14):
             await monitor.close(hass)
     asyncio.run(test())
 print("OK: local Deco endpoint, certificate mismatch, active clients, no password in map")
+
+client.up_speed=8
+client.down_speed=0
+client.interface="guest"
+data=api["snapshot"](host,nodes,rows)
+item=next(iter(data["members"].values()))
+assert item["up_speed"]==8 and item["down_speed"]==0 and item["interface"]=="guest"
+assert "private" not in str(data)

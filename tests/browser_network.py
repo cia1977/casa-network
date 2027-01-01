@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.19.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.9.0.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -313,6 +313,18 @@ with sync_playwright() as pw:
     assert page.locator('[data-port="11"]').get_attribute("aria-pressed")=="true"
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.ports.test.state='archive';p.draw()}""")
     assert page.locator('[data-confirm-port]').count()==0
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
+      Object.assign(p.ports,{can_restart:true,error:null,system:{hardware:'Test V4'},history:{hour:490000,series:{
+      24:{11:Array(24).fill([100,300,3600])},168:{11:Array(7).fill([0,5,80])},720:{11:Array(30).fill([1,1,60])}}}});
+      p.draw()}""")
+    assert page.locator('.barpair').count()==24
+    for span,n in [(168,7),(720,30)]:
+        page.locator(f'[data-traffic-span="{span}"]').click(timeout=3000)
+        assert page.locator('.barpair').count()==n
+    assert page.locator('[data-rank="11"]').count()==1
+    page.once("dialog",lambda dialog:dialog.dismiss())
+    page.locator('[data-restart-switch]').click(timeout=3000)
+    assert not page.evaluate("document.querySelector('casa-network-panel').restartBusy || false")
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');
       window.viewerCalls=[];
       p.hass={user:{is_admin:false},panels:{},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},

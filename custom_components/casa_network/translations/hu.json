@@ -376,12 +376,15 @@
       },
       "tplink": {
         "title": "TP-Link TL-SG1024DE",
-        "description": "Kísérleti, csak olvasás. A switch a jelszót titkosítatlan HTTP-n kapja. Csak megbízható, elkülönített helyi hálózaton, egyedi jelszóval használd. A Home Assistant helyben menti a hozzáférést.",
+        "description": "Megfigyelés választható adminisztrátori újraindítással. A switch a jelszót titkosítatlan HTTP-n kapja. Csak megbízható, elkülönített helyi hálózaton, egyedi jelszóval használd. A Home Assistant helyben menti a hozzáférést.",
         "data": {
           "host": "Helyi IPv4-cím",
           "username": "Felhasználónév",
           "password": "Jelszó",
-          "local_http": "Engedélyezem a helyi, titkosítatlan HTTP-kapcsolatot"
+          "local_http": "Engedélyezem a helyi, titkosítatlan HTTP-kapcsolatot",
+          "average_bytes": "Átlagos csomagméret a becsléshez (64–1500 bájt)",
+          "port_alerts": "Értesítés csomaghibáról és sebességcsökkenésről",
+          "allow_reboot": "A switch újraindításának engedélyezése adminisztrátornak (hálózatkieséssel jár)"
         }
       },
       "remove_tplink": {
