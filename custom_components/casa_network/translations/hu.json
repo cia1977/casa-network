@@ -344,7 +344,9 @@
           "cg3006": "Közvetlen KAON CG3006-kapcsolat",
           "remove_cm": "CG3006-kapcsolat törlése",
           "tplink": "TP-Link TL-SG1024DE",
-          "remove_tplink": "TP-Link leválasztása"
+          "remove_tplink": "TP-Link leválasztása",
+          "deco": "TP-Link Deco · közvetlen kapcsolat",
+          "remove_deco": "Deco leválasztása"
         }
       },
       "kaon_pinned": {
@@ -382,6 +384,25 @@
       "remove_tplink": {
         "title": "TP-Link leválasztása",
         "description": "A Casa törli a switch mentett hozzáférését."
+      },
+      "deco": {
+        "title": "TP-Link Deco M4R",
+        "description": "Egyetlen Deco egységhez. Az első lépés csak a helyi HTTPS-tanúsítványt kéri le, jelszó nélkül. A külön Deco integrációt ne futtasd ezzel párhuzamosan.",
+        "data": {
+          "host": "Deco helyi IPv4-címe"
+        }
+      },
+      "deco_login": {
+        "title": "Deco · admin",
+        "description": "Cím: {host} · SHA-256: {pin}\n\nEllenőrizd az ujjlenyomatot a böngészőben. A tulajdonosi belépés kijelentkeztetheti a mobilalkalmazást. A jelszót a Home Assistant helyben tárolja, mentésbe is kerülhet. A klienslista kétpercenként frissül.",
+        "data": {
+          "password": "Deco tulajdonosi jelszó",
+          "confirm": "Ellenőriztem az ujjlenyomatot és engedélyezem a belépést"
+        }
+      },
+      "remove_deco": {
+        "title": "Deco leválasztása",
+        "description": "A mentett Deco-belépést eltávolítjuk. A router és a switch beállításai megmaradnak."
       }
     },
     "error": {
@@ -485,7 +506,15 @@
       "tp_auth": "A switch elutasította a belépést.",
       "tp_busy": "Nincs szabad munkamenet. Jelentkezz ki a switch felületéről.",
       "tp_format": "A modell vagy a 24 portos válasz nem azonosítható.",
-      "tp_connection": "A switch nem érhető el."
+      "tp_connection": "A switch nem érhető el.",
+      "deco_connect": "A Deco HTTPS-kapcsolata sikertelen. Ellenőrizd a címet és a 443-as portot.",
+      "deco_pin": "Eltérő tanúsítvány. A kapcsolat leállt.",
+      "deco_auth": "A Deco elutasította a belépést vagy lejárt a munkamenet.",
+      "deco_format": "Ismeretlen Deco-válasz.",
+      "deco_api": "A Deco elutasította a kérést.",
+      "deco_sdk": "A Deco könyvtár nem érhető el.",
+      "deco_model": "Egyetlen Deco egység szükséges.",
+      "deco_confirm": "Jelszó és az ujjlenyomat megerősítése szükséges."
     },
     "abort": {
       "already_configured": "Ez a modem vagy IP-cím már szerepel egy integrációban. Előbb távolítsd el a régi integráció bejegyzését.",

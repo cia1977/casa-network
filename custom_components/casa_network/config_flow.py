@@ -42,6 +42,10 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         if user_input is None:
             choices = ["direct","tplink"]
+            if "srm" in entry.data or "deco" in entry.data:
+                choices.append("deco")
+            if "deco" in entry.data:
+                choices.append("remove_deco")
             if "tplink" in entry.data:
                 choices.append("remove_tplink")
             if "cg3006" in entry.data:
@@ -50,6 +54,61 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
                 choices.extend(["kaon", "manual_modem"])
             return self.async_show_menu(step_id="overview_settings", menu_options=choices + ["disconnect"])
         return await self.async_step_direct(user_input)
+
+    async def async_step_deco(self,user_input=None):
+        from .deco import address, fingerprint, DecoFailure
+        entry=self._get_reconfigure_entry()
+        saved=entry.data.get("deco",{})
+        errors={}
+        poller=(getattr(entry,"runtime_data",None) or {}).get("poller")
+        candidates=[d["ip"] for d in (getattr(getattr(poller,"router",None),"inventory",None) or [])
+                    if d["online"] and d["ip"] and d["name"].lower().startswith("deco")]
+        if user_input is not None:
+            try:
+                self._deco_host=address(user_input["host"])
+                self._deco_pin=await self.hass.async_add_executor_job(fingerprint,self._deco_host)
+            except DecoFailure as err:
+                errors["base"]=str(err)
+            else:
+                return await self.async_step_deco_login()
+        return self.async_show_form(step_id="deco",errors=errors,data_schema=vol.Schema({
+            vol.Required("host",default=saved.get("host",candidates[0] if len(candidates)==1 else "")):str,
+        }))
+
+    async def async_step_deco_login(self,user_input=None):
+        from .deco import Deco
+        entry=self._get_reconfigure_entry()
+        errors={}
+        if user_input is not None:
+            if not user_input.get("confirm") or not user_input.get("password"):
+                errors["base"]="deco_confirm"
+            else:
+                settings=dict(host=self._deco_host,pin=self._deco_pin,password=user_input["password"])
+                monitor=Deco(settings)
+                await monitor.refresh(self.hass)
+                if "error" in monitor.data:
+                    errors["base"]=monitor.data["error"]
+                    await monitor.close(self.hass)
+                else:
+                    # Reuse the tested session across the config-entry reload.
+                    cache=self.hass.data.setdefault("casa_network_deco_pending",{})
+                    cache[entry.entry_id]=monitor
+                    return self.async_update_reload_and_abort(entry,data_updates={"deco":settings},
+                                                               reload_even_if_entry_is_unchanged=True)
+        return self.async_show_form(step_id="deco_login",errors=errors,
+            description_placeholders={"host":self._deco_host,"pin":self._deco_pin},
+            data_schema=vol.Schema({
+                vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                vol.Required("confirm",default=False):bool,
+            }))
+
+    async def async_step_remove_deco(self,user_input=None):
+        entry=self._get_reconfigure_entry()
+        if user_input is None:
+            return self.async_show_form(step_id="remove_deco",data_schema=vol.Schema({}))
+        data=dict(entry.data)
+        data.pop("deco",None)
+        return self.async_update_reload_and_abort(entry,data=data)
 
     async def async_step_tplink(self,user_input=None):
         from .tplink import read_ports, SwitchError

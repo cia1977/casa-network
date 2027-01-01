@@ -344,7 +344,9 @@
           "cg3006": "Direct KAON CG3006 connection",
           "remove_cm": "Remove CG3006 connection",
           "tplink": "TP-Link TL-SG1024DE",
-          "remove_tplink": "Disconnect TP-Link"
+          "remove_tplink": "Disconnect TP-Link",
+          "deco": "TP-Link Deco · direct connection",
+          "remove_deco": "Disconnect Deco"
         }
       },
       "kaon_pinned": {
@@ -382,6 +384,25 @@
       "remove_tplink": {
         "title": "Disconnect TP-Link",
         "description": "Remove stored switch credentials."
+      },
+      "deco": {
+        "title": "TP-Link Deco M4R",
+        "description": "Single Deco only. Check the local HTTPS certificate without credentials. Disable any other Deco integration before proceeding.",
+        "data": {
+          "host": "Local Deco IPv4 address"
+        }
+      },
+      "deco_login": {
+        "title": "Deco · admin",
+        "description": "Host: {host} · SHA-256: {pin}\n\nVerify the fingerprint in your browser. Owner login may sign out the mobile app. HA stores the password locally and in backups. Clients refresh every two minutes.",
+        "data": {
+          "password": "Deco owner password",
+          "confirm": "I verified the fingerprint and approve login"
+        }
+      },
+      "remove_deco": {
+        "title": "Disconnect Deco",
+        "description": "Remove saved Deco credentials and keep the other connections."
       }
     },
     "error": {
@@ -485,7 +506,15 @@
       "tp_auth": "Login rejected.",
       "tp_busy": "No free sessions.",
       "tp_format": "Unexpected model or response.",
-      "tp_connection": "Connection failed."
+      "tp_connection": "Connection failed.",
+      "deco_connect": "Deco HTTPS connection failed. Check host and port 443.",
+      "deco_pin": "Certificate changed. Connection stopped.",
+      "deco_auth": "Login rejected or session expired.",
+      "deco_format": "Unexpected Deco response.",
+      "deco_api": "Deco rejected the request.",
+      "deco_sdk": "Deco library unavailable.",
+      "deco_model": "A single Deco unit is required.",
+      "deco_confirm": "Password and fingerprint confirmation required."
     },
     "abort": {
       "already_configured": "This modem or IP is already configured. Remove the old entry first.",

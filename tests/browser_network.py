@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.1.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.2.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -87,7 +87,7 @@ with sync_playwright() as pw:
       p.inventory.devices.push({online:true,mac:"02:11:22:33:44:77",name:"deco-M4R",link:"ethernet",ip:"192.168.1.70"});
       p.draw();
     }""")
-    assert 'integráció' in page.locator('.deco').inner_text()
+    assert 'közvetlen kapcsolat' in page.locator('.deco').inner_text()
     page.evaluate("""()=>{
       const p=document.querySelector('casa-network-panel');
       p.hass={...p.h,states:{...p.h.states,
@@ -104,6 +104,18 @@ with sync_playwright() as pw:
     for width in [390,768,1440]:
         page.set_viewport_size(dict(width=width,height=850))
         assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel');
+      p.h.states={};
+      p.inventory.deco={mac:'02:11:22:33:44:77',ip:'192.168.1.70',model:'M4R',members:{
+       '02:11:22:33:44:99':{ip:'192.168.1.99',name:'Telefon',band:'Wi-Fi 2,4 GHz'}}};
+      p.draw();
+    }""")
+    assert '1 aktív kliens' in page.locator('.deco').inner_text()
+    assert 'Wi-Fi 2,4 GHz' in page.locator('.directory').inner_text()
+    assert page.locator('[data-device]').count()==4
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.inventory.deco={error:'deco_pin'};p.draw()}""")
+    assert 'tanúsítványa megváltozott' in page.locator('.topology').inner_text()
     assert not errors,errors
     browser.close()
     print("OK: 30 day chart, Switch, 24 ports, mobile and desktop")

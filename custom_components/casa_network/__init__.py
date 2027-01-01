@@ -74,6 +74,19 @@ async def async_setup_entry(hass, entry):
         frontend.async_remove_panel(hass, PATH)
         raise
     await dashboard.async_overview(hass,True)
+    if entry.data.get("deco") and poller:
+        from .deco import Deco
+        monitor = hass.data.get("casa_network_deco_pending",{}).pop(entry.entry_id,None)
+        if monitor is None or monitor.settings != entry.data["deco"]:
+            monitor = Deco(entry.data["deco"])
+        entry.runtime_data["deco"] = monitor
+
+        async def update_deco(_now=None):
+            await monitor.refresh(hass)
+
+        entry.async_on_unload(async_track_time_interval(hass,update_deco,timedelta(seconds=120)))
+        if not monitor.last:
+            hass.async_create_task(update_deco())
     if entry.data.get("tplink"):
         def clients():
             if poller and poller.last_update_success and not poller.failure:
@@ -102,6 +115,7 @@ def ws_inventory(hass, connection, msg):
         if poller and poller.last_update_success and not poller.failure:
             devices = poller.router.inventory
         connection.send_result(msg["id"], {
+            "deco": runtime["deco"].data if runtime.get("deco") else None,
             "devices": devices, "direct": bool(poller), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,
         })
@@ -125,6 +139,7 @@ def ws_ports(hass,connection,msg):
             if reason == "ok" and not poller.router.packet_samples and entry.data["srm"]["interval"] >= 120:
                 reason = "slow"
             connection.send_result(msg["id"], {**switch.snapshot,
+                "deco": runtime["deco"].data if runtime.get("deco") else None,
                 "traffic": dict(state=switch.match.state, reason=reason, count=len(switch.match.samples),
                                 minimum=switch.match.minimum),
                 "suggestions": switch.match.combine(links, clients, now),
@@ -140,6 +155,8 @@ async def async_unload_entry(hass, entry):
         return False
     frontend.async_remove_panel(hass, PATH)
     await dashboard.async_overview(hass,False)
+    if monitor := entry.runtime_data.get("deco"):
+        await monitor.close(hass)
     if poller := entry.runtime_data["poller"]:
         await poller.router.close()
     return True
