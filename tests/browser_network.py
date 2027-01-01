@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.9.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.10.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -78,9 +78,15 @@ with sync_playwright() as pw:
         };
         let rows=render();
         if(rows.length!==1||rows[0].querySelector('b').textContent!=='JBL Bar 5.1'||!rows[0].textContent.includes('audiocast')||rows[0].querySelector('img'))throw Error('Cast merge');
+        p.inventory.known={[mac]:{name:'Hikvision NVR',icon:'cctv',source:'ISAPI',model:'Test <img>'}};
+        if(render()[0].querySelector('b').textContent!=='Hikvision NVR'||render()[0].querySelector('img'))throw Error('NVR priority');
         p.profiles={[mac]:{name:'Saját név'}};
         if(render()[0].querySelector('b').textContent!=='Saját név')throw Error('Manual priority');
+        p.inventory.known={};
         p.inventory.devices=[];
+        p.inventory.extra={[ip]:{name:'TP-Link TL-SG1024DE',ip,source:'TP-Link',icon:'switch'}};
+        if(render().length!==1||!render()[0].textContent.includes('TL-SG1024DE'))throw Error('Direct switch');
+        p.inventory.extra={};
         rows=render();
         if(rows.length!==1||!rows[0].textContent.includes('Zeroconf')||rows[0].querySelector('[data-profile]'))throw Error('Standalone mDNS');
         p.inventory.devices=[d,{...d,mac:'02:00:00:aa:bb:02'}];

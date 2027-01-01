@@ -7,7 +7,9 @@ from time import time
 
 _LOGGER = logging.getLogger(__name__)
 TYPES = {"_googlecast._tcp.local.": "Google Cast", "_airplay._tcp.local.": "AirPlay",
-         "_raop._tcp.local.": "RAOP"}
+         "_raop._tcp.local.": "RAOP", "_ipps._tcp.local.": "IPPS",
+         "_ipp._tcp.local.": "IPP", "_hap._tcp.local.": "HomeKit",
+         "_esphomelib._tcp.local.": "ESPHome"}
 LOCAL = tuple(map(IPv4Network, ("192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12")))
 
 
@@ -22,6 +24,16 @@ def extract(kind, instance, info):
     cast = kind == "_googlecast._tcp.local."
     model = clean(props.get(b"md" if cast else b"model") or props.get(b"am"))
     title = clean(props.get(b"fn"))
+    icon = "cast"
+    if TYPES[kind] in ("IPP", "IPPS"):
+        model = clean(props.get(b"ty"))
+        icon = "printer"
+    elif TYPES[kind] == "HomeKit":
+        model = clean(props.get(b"md"))
+        icon = "home-automation"
+    elif TYPES[kind] == "ESPHome":
+        title = clean(props.get(b"friendly_name"))
+        icon = "chip"
     if not title:
         title = model if cast else clean(re.sub(r"^[A-Fa-f0-9]{12}@", "", instance.removesuffix("."+kind)))
     if not title:
@@ -36,7 +48,7 @@ def extract(kind, instance, info):
             ips.add(str(ip))
     if len(ips) != 1:
         return None
-    return dict(ip=ips.pop(), name=title, model=model, source=TYPES[kind], seen=int(time()))
+    return dict(ip=ips.pop(), name=title, model=model, icon=icon, source=TYPES[kind], seen=int(time()))
 
 
 class Media:

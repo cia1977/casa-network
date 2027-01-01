@@ -4,7 +4,7 @@ import runpy
 from types import SimpleNamespace as NS
 
 mod = runpy.run_path(str(Path(__file__).resolve().parents[1]/"custom_components/casa_network/media_discovery.py"))
-cast, air, raop = mod["TYPES"]
+cast, air, raop = list(mod["TYPES"])[:3]
 ip = "192.168.10.31"
 
 class Info:
@@ -45,3 +45,24 @@ async def test():
 
 asyncio.run(test())
 print("OK: media names, duplicate services, collisions, removal and shutdown")
+
+for kind, prop, value in [("_ipp._tcp.local.",b"ty","Printer"),("_hap._tcp.local.",b"md","Light")]:
+    info=Info(kind,"Demo")
+    info.properties={prop:value.encode()}
+    item=mod["extract"](kind,"Demo."+kind,info)
+    assert item["name"]=="Demo" and item["model"]==value
+
+identify=runpy.run_path(str(Path(__file__).resolve().parents[1]/"custom_components/casa_network/identity.py"))["identities"]
+rows=[dict(mac=f"02:AA:BB:CC:DD:0{i}",ip=f"192.168.10.{i}",online=True) for i in range(1,6)]
+cfg={"tplink":{"host":rows[0]["ip"],"password":"secret"}}
+runtime=dict(tplink=NS(snapshot=dict(ports=[1])), nvr=NS(cfg=dict(host=rows[1]["ip"],doors=[rows[2]["ip"]]),data=dict(model="DS-Test")),deco=NS(data=dict(mac=rows[3]["mac"],ip=rows[3]["ip"],model="M4R")))
+registry={rows[-1]["mac"].lower():NS(disabled_by=None,name_by_user="Olvasó",name="Generic",model="X")}
+out=identify(cfg,runtime,rows,registry.get)
+assert "secret" not in str(out)
+assert [out["known"][r["mac"]]["name"] for r in rows]==["TP-Link TL-SG1024DE","Hikvision NVR","Kaputelefon 1","Deco M4R","Olvasó"]
+assert not out["extra"]
+assert len(identify(cfg,runtime,[],registry.get)["extra"])==2
+assert not identify(cfg,runtime,rows+[dict(rows[0],mac="02:AA:BB:CC:DD:09")],registry.get)["known"].get(rows[0]["mac"])
+runtime["tplink"].snapshot["error"]="tp_busy"
+assert not identify(cfg,runtime,rows,registry.get)["known"].get(rows[0]["mac"])
+print("OK: switch, NVR, intercom, Deco, MAC lookup and conflict handling")

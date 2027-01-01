@@ -7,6 +7,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .tplink import Ports
 from .network_book import Book
+from .identity import inventory_names
 from homeassistant.helpers.storage import Store
 from . import gateway
 from .gateway import dashboard
@@ -210,6 +211,7 @@ def ws_inventory(hass, connection, msg):
             "deco": runtime["deco"].data if runtime.get("deco") else None,
             "nvr": decorate(hass,runtime["nvr"],devices) if runtime.get("nvr") else None,
             "media": runtime["media"].view() if runtime.get("media") else {},
+            **inventory_names(hass, entry, devices),
             "devices": devices, "direct": bool(poller), "book": runtime["book"].view(), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,
         })
@@ -240,6 +242,7 @@ def ws_ports(hass,connection,msg):
                                          for d in clients or []}),
                 "suggestions": switch.match.combine(links, clients, now),
                 "media": runtime["media"].view() if runtime.get("media") else {},
+                **inventory_names(hass, entry, poller.router.inventory if clients is not None and poller else clients),
                 "clients": clients, "book": runtime["book"].view(), "switch_id": entry.entry_id})
             return
     connection.send_result(msg["id"],{})

@@ -114,3 +114,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Kamerák, kaputelefon és lemezfigyelés](notes/v0.8.8.md) · Beállítás és értesítések.
 
 [Automatikus médiaeszköz-felismerés](notes/v0.8.9.md) · Google Cast, AirPlay és RAOP a hálózati térképen.
+
+[Automatikus eszközazonosítás](notes/v0.8.10.md) · Switch, NVR, Deco, kaputelefon és a Home Assistant eszközei.
