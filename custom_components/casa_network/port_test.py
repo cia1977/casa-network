@@ -30,32 +30,72 @@ def targets(rows, book, exclude):
     return result
 
 
-def compare(samples, reserved):
-    # Both directions must independently reproduce both bursts above quiet windows.
-    if len(samples)!=6:
-        return None
-    possible=[]
+def analyse(samples, reserved):
+    details = []
+    def result(reason, **kwargs):
+        return dict(reason=reason, diagnostics=details, **kwargs)
+
+    if len(samples) != len(PATTERN) + 1:
+        return result("incomplete")
+    elapsed = [b[0]-a[0] for a,b in zip(samples,samples[1:])]
+    stalled = any(a[1] == b[1] for a,b in zip(samples,samples[1:]))
+    possible = []
+    partial = []
+    unstable = False
+    noisy = False
     for group in zip(*(rows for _,rows in samples)):
-        number=group[0]["port"]
-        if str(number) in reserved or not group[0]["speed"]:
+        number = group[0]["port"]
+        if str(number) in reserved or not any(p["speed"] for p in group):
             continue
-        if any(not p["enabled"] or p["speed"]!=group[0]["speed"] or p["port"]!=number for p in group):
+        row = dict(port=number)
+        details.append(row)
+        for key in ("rx","tx"):
+            row[key] = [b[key]-a[key] for a,b in zip(group,group[1:])]
+        if (min(row["rx"]+row["tx"]) < 0 or
+                any(not p["enabled"] or p["speed"] != group[0]["speed"]
+                    or p["port"] != number for p in group)):
+            row["issue"] = "reset"
+            unstable = True
             continue
-        def matches(key):
-            diffs=[b[key]-a[key] for a,b in zip(group,group[1:])]
-            elapsed=[b[0]-a[0] for a,b in zip(samples,samples[1:])]
-            if min(diffs)<0 or min(elapsed)<1 or max(elapsed)>4:
-                return False
-            rates=[n/t for n,t in zip(diffs,elapsed)]
+        if min(elapsed) < 1 or max(elapsed) > 4 or stalled:
+            continue
+        for key in ("rx","tx"):
+            # Egress includes broadcasts. Accept moderate extra variation
+            # only when ingress independently reproduces both replies.
+            counts = row[key]
+            rates = [n/t for n,t in zip(counts,elapsed)]
+            spread_limit, tolerance = (5, 2.5) if key == "rx" else (10, 4)
+            valid = True
             for j in (1,3):
-                left,right=rates[j-1],rates[j+1]
-                extra=diffs[j]-elapsed[j]*(left+right)/2
-                if abs(left-right)*elapsed[j]>4 or abs(extra-PATTERN[j])>2.5:
-                    return False
-            return True
-        if matches("rx") and matches("tx"):
+                left,right = rates[j-1],rates[j+1]
+                extra = counts[j]-elapsed[j]*(left+right)/2
+                if abs(left-right)*elapsed[j] > spread_limit:
+                    noisy = True
+                    valid = False
+                if abs(extra-PATTERN[j]) > tolerance or counts[j] < PATTERN[j]:
+                    valid = False
+            row[key+"_ok"] = valid
+        if row["rx_ok"] and row["tx_ok"]:
             possible.append(number)
-    return possible[0] if len(possible)==1 else None
+        elif row["rx_ok"] or row["tx_ok"]:
+            partial.append(number)
+    if stalled:
+        return result("stalled")
+    if min(elapsed) < 1 or max(elapsed) > 4:
+        return result("timing")
+    if unstable:
+        return result("reset")
+    if len(possible) > 1:
+        return result("multiple")
+    if possible:
+        return result("match", port=possible[0])
+    if partial:
+        return result("partial")
+    return result("noise" if noisy else "absent")
+
+
+def compare(samples, reserved):
+    return analyse(samples, reserved).get("port")
 
 
 async def echo(ip,count):
@@ -97,7 +137,7 @@ class PortTest:
 
     def view(self):
         result=dict(self.status)
-        if result.get("finished") and monotonic()-result["finished"]>300:
+        if result.get("finished") and monotonic()-result["finished"]>900:
             result=dict(state="idle")
         result.pop("finished",None)
         valid=self.candidates()
@@ -148,8 +188,7 @@ class PortTest:
                         return dict(reason="loss")
                 except Exception:
                     return dict(reason="icmp")
-            await asyncio.sleep(max(0,1.8-(monotonic()-start)))
+            await asyncio.sleep(max(0,2.4-(monotonic()-start)))
             rows=await fetch()
             samples.append((monotonic(),rows))
-        port=compare(samples,self.book.data["links"])
-        return dict(reason="match",port=port) if port else dict(reason="uncertain")
+        return analyse(samples,self.book.data["links"])

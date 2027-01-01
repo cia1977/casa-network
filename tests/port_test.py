@@ -33,6 +33,25 @@ samples=counters({9})
 samples[2][1][0]["speed"]=0
 assert match(samples,{}) is None
 
+analyse=lib["analyse"]
+assert analyse(counters({9,10}),cfg["links"])["reason"]=="multiple"
+samples=counters({9})
+for _,ports in samples[2:]:
+    ports[0]["tx"]+=4
+result=analyse(samples,cfg["links"])
+assert result["port"]==9 and len(result["diagnostics"])==2
+assert result["diagnostics"][0]["tx"]==[1,12,1,14,1]
+for _,ports in samples[2:]:
+    ports[0]["tx"]+=7
+assert analyse(samples,cfg["links"])["reason"]=="partial"
+samples=counters({9})
+samples[2]=(4,samples[1][1])
+assert analyse(samples,cfg["links"])["reason"]=="stalled"
+assert analyse(counters(set()),cfg["links"])["reason"]=="absent"
+samples=counters({9})
+samples[-1]=(19,samples[-1][1])
+assert analyse(samples,cfg["links"])["reason"]=="timing"
+
 async def main():
     store=AsyncMock()
     book=Book(store)
