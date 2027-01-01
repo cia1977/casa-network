@@ -1,5 +1,7 @@
 # Casa Network
 
+[0.11.0 · Időgép, havi PDF, NAS-port, térkép és új beállítási menü](notes/v0.11.0.md)
+
 Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét üvegkártyákon közvetlen Synology SRM-mérések és már létező Home Assistant-entitások is megjelenhetnek. Az oldalsávból az alapnézetek normál felhasználóként is megnyithatók. A Switch, Térkép és Diagnosztika nézet rendszergazdáknak érhető el.
 
 [Diagnosztika és kapcsolatminőség – 0.10.0](notes/v0.10.0.md) · A helyi ellenőrzés, a külső ping és az összevont értesítés külön engedélyezhető.

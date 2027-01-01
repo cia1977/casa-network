@@ -40,22 +40,42 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_overview_settings(self, user_input=None):
         entry = self._get_reconfigure_entry()
-        if user_input is None:
-            choices = ["direct","tplink","nvr","health"]
-            if "nvr" in entry.data:
-                choices.extend(["nvr_monitor","remove_nvr"])
-            if "srm" in entry.data or "deco" in entry.data:
-                choices.append("deco")
-            if "deco" in entry.data:
-                choices.append("remove_deco")
-            if "tplink" in entry.data:
-                choices.append("remove_tplink")
-            if "cg3006" in entry.data:
-                choices.extend(["cg3006","remove_cm"])
-            else:
-                choices.extend(["kaon", "manual_modem"])
-            return self.async_show_menu(step_id="overview_settings", menu_options=choices + ["disconnect"])
-        return await self.async_step_direct(user_input)
+        choices=["router_menu","switch_menu"]
+        if "srm" in entry.data or "deco" in entry.data:
+            choices.append("deco_menu")
+        choices.append("nvr_menu")
+        if "nvr" in entry.data:
+            choices.append("intercom")
+        return self.async_show_menu(step_id="overview_settings",menu_options=choices+["modem_menu","health","advanced_menu"])
+
+    def _section(self,key,items):
+        return self.async_show_menu(step_id=key,menu_options=items+["overview_settings"])
+
+    async def async_step_router_menu(self,user_input=None):
+        return self._section("router_menu",["direct"]+(["disconnect"] if "srm" in self._get_reconfigure_entry().data else []))
+
+    async def async_step_switch_menu(self,user_input=None):
+        return self._section("switch_menu",["tplink"]+(["remove_tplink"] if "tplink" in self._get_reconfigure_entry().data else []))
+
+    async def async_step_deco_menu(self,user_input=None):
+        return self._section("deco_menu",["deco"]+(["remove_deco"] if "deco" in self._get_reconfigure_entry().data else []))
+
+    async def async_step_nvr_menu(self,user_input=None):
+        return self._section("nvr_menu",["nvr"]+(["nvr_monitor","remove_nvr"] if "nvr" in self._get_reconfigure_entry().data else []))
+
+    async def async_step_modem_menu(self,user_input=None):
+        return self._section("modem_menu",["cg3006","remove_cm"] if "cg3006" in self._get_reconfigure_entry().data else ["kaon","manual_modem"])
+
+    async def async_step_advanced_menu(self,user_input=None):
+        entry=self._get_reconfigure_entry()
+        if user_input is not None:
+            return self.async_update_reload_and_abort(entry,data_updates={"insights":dict(user_input)})
+        saved=entry.data.get("insights",{})
+        return self.async_show_form(step_id="advanced_menu",data_schema=vol.Schema({
+            vol.Required("timeline",default=saved.get("timeline",True)):bool,
+            vol.Required("notify_new",default=saved.get("notify_new",False)):bool,
+            vol.Required("follow",default=saved.get("follow",True)):bool,
+        }))
 
     async def async_step_nvr(self,user_input=None):
         from .deco import address, fingerprint, DecoFailure
@@ -103,17 +123,15 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required("confirm",default=False):bool,
             }))
 
-    async def async_step_nvr_monitor(self,user_input=None):
+    async def async_step_intercom(self,user_input=None):
         from .deco import address, DecoFailure
-        from .nvr_map import cameras, doors
+        from .nvr_map import doors
         entry=self._get_reconfigure_entry()
         saved=entry.data["nvr"]
         runtime=getattr(entry,"runtime_data",None) or {}
         router=getattr(runtime.get("poller"),"router",None)
         suggested=doors(getattr(router,"inventory",None),saved["host"])
         ips=(saved.get("doors") or suggested)+["",""]
-        mapping=saved.get("cameras",cameras(self.hass))
-        watched=saved.get("watch",getattr(runtime.get("nvr"),"data",{}).get("watched",[]))
         errors={}
         if user_input is not None:
             try:
@@ -126,6 +144,30 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
                         if not entity.startswith("camera.") or not self.hass.states.get(entity):
                             raise ValueError
                         door_cameras[address(user_input.get(f"door{i}","").strip())]=entity
+            except (ValueError,DecoFailure):
+                errors["base"]="nvr_mapping"
+            else:
+                cfg=dict(saved,doors=units,door_cameras=door_cameras)
+                return self.async_update_reload_and_abort(entry,data_updates={"nvr":cfg})
+        fields={
+            vol.Optional("door1",default=ips[0]):str,vol.Optional("door2",default=ips[1]):str}
+        for i in (1,2):
+            value=saved.get("door_cameras",{}).get(ips[i-1])
+            key=vol.Optional(f"door_cam{i}",default=value) if value else vol.Optional(f"door_cam{i}")
+            fields[key]=EntitySelector(EntitySelectorConfig(domain="camera"))
+        return self.async_show_form(step_id="intercom",data_schema=vol.Schema(fields),errors=errors)
+
+    async def async_step_nvr_monitor(self,user_input=None):
+        from .deco import address, DecoFailure
+        from .nvr_map import cameras
+        entry=self._get_reconfigure_entry()
+        saved=entry.data["nvr"]
+        runtime=getattr(entry,"runtime_data",None) or {}
+        mapping=saved.get("cameras",cameras(self.hass))
+        watched=saved.get("watch",getattr(runtime.get("nvr"),"data",{}).get("watched",[]))
+        errors={}
+        if user_input is not None:
+            try:
                 cams={str(i):user_input[f"cam{i}"] for i in range(1,9) if user_input.get(f"cam{i}")}
                 if any(not v.startswith("camera.") or not self.hass.states.get(v) for v in cams.values()):
                     raise ValueError
@@ -133,17 +175,13 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
             except (ValueError,DecoFailure):
                 errors["base"]="nvr_mapping"
             else:
-                cfg=dict(saved,doors=units,door_cameras=door_cameras,cameras=cams,watch=watch,overwrite=user_input["overwrite"],
+                cfg=dict(saved,cameras=cams,watch=watch,overwrite=user_input["overwrite"],
                          continuous=user_input["continuous"])
                 return self.async_update_reload_and_abort(entry,data_updates={"nvr":cfg})
         fields={
             vol.Required("overwrite",default=saved.get("overwrite",False)):bool,
             vol.Required("continuous",default=saved.get("continuous",False)):bool,
-            vol.Optional("door1",default=ips[0]):str,vol.Optional("door2",default=ips[1]):str}
-        for i in (1,2):
-            value=saved.get("door_cameras",{}).get(ips[i-1])
-            key=vol.Optional(f"door_cam{i}",default=value) if value else vol.Optional(f"door_cam{i}")
-            fields[key]=EntitySelector(EntitySelectorConfig(domain="camera"))
+        }
         for i in range(1,9):
             fields[vol.Required(f"watch{i}",default=i in watched)]=bool
             value=mapping.get(str(i))
@@ -221,6 +259,7 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
         errors={}
         if user_input is not None:
             cfg={k:user_input.get(k,False) for k in ("enabled","public","alerts")}
+            cfg["nas_port"]=int(user_input.get("nas_port",5001))
             for key in LOCAL:
                 value=user_input.get(key,"").strip()
                 if value and not private(value):
@@ -231,8 +270,17 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_update_reload_and_abort(entry,data_updates={"health":cfg})
             saved=user_input
         schema={vol.Required(k,default=saved.get(k,False)):bool for k in ("enabled","public","alerts")}
-        schema.update({vol.Optional(k,default=saved.get(k,"")):str for k in LOCAL})
-        return self.async_show_form(step_id="health",errors=errors,data_schema=vol.Schema(schema))
+        for key in LOCAL:
+            schema[vol.Optional(key,default=saved.get(key,""))]=str
+            if key=="nas":
+                schema[vol.Required("nas_port",default=saved.get("nas_port",5001))]=vol.All(vol.Coerce(int),vol.Range(min=1,max=65535))
+        from .insights import NAMES
+        runtime=getattr(entry,"runtime_data",None) or {}
+        monitor=runtime.get("health")
+        detected=", ".join(f"{label} {ip}" for label,(ip,_) in getattr(monitor,"targets",{}).items()
+                           if any(name==label and not saved.get(k) for k,name in NAMES.items()))
+        return self.async_show_form(step_id="health",errors=errors,data_schema=vol.Schema(schema),
+                                    description_placeholders={"auto":detected or "—"})
 
     async def async_step_tplink(self,user_input=None):
         from .tplink import read_ports, SwitchError

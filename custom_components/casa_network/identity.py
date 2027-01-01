@@ -32,7 +32,9 @@ def identities(config, runtime, rows, lookup):
         name = device.name_by_user or device.name or device.model
         if name:
             known[mac] = dict(name=str(name)[:100], model=str(device.model or "")[:90],
-                              source="Home Assistant · MAC", manual=bool(device.name_by_user))
+                              source="Home Assistant · MAC", manual=bool(device.name_by_user),
+                              manufacturer=str(getattr(device,"manufacturer",None) or "")[:64],
+                              device_id=str(getattr(device,"id",""))[:48])
 
     extra = {}
     candidates = defaultdict(list)
@@ -58,7 +60,7 @@ def identities(config, runtime, rows, lookup):
         previous = known.get(mac, {})
         if previous.get("manual"):
             item = dict(item, name=previous["name"], model=item["name"]+" · "+item["model"])
-        known[mac] = item
+        known[mac] = {**previous,**item}
 
     for ip, options in candidates.items():
         if len(options) != 1 or len(by_ip[ip]) > 1:

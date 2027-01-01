@@ -337,20 +337,14 @@
       "overview_settings": {
         "title": "Casa Network",
         "menu_options": {
-          "direct": "Direct Synology connection",
-          "disconnect": "Use existing Home Assistant sensors",
-          "kaon": "Identify KAON model",
-          "manual_modem": "Manual KAON setup",
-          "cg3006": "Direct KAON CG3006 connection",
-          "remove_cm": "Remove CG3006 connection",
-          "tplink": "TP-Link TL-SG1024DE",
-          "remove_tplink": "Disconnect TP-Link",
-          "deco": "TP-Link Deco · direct connection",
-          "remove_deco": "Disconnect Deco",
-          "nvr": "Hikvision NVR · ISAPI",
-          "remove_nvr": "Disconnect NVR",
-          "nvr_monitor": "NVR · Cameras and alerts",
-          "health": "Diagnostics"
+          "router_menu": "Synology router",
+          "switch_menu": "TP-Link switch",
+          "deco_menu": "TP-Link Deco",
+          "nvr_menu": "Hikvision NVR",
+          "intercom": "Hikvision intercom",
+          "modem_menu": "Telekom cable modem",
+          "health": "Diagnostics",
+          "advanced_menu": "Advanced settings"
         }
       },
       "kaon_pinned": {
@@ -434,14 +428,10 @@
       },
       "nvr_monitor": {
         "title": "NVR · Cameras and alerts",
-        "description": "Local settings only. Verify suggested IPs and camera entities. Selected and previously online channels trigger a HA notification after two offline readings. Leave continuous monitoring off for event recording.",
+        "description": "Cameras, watched channels and recording.",
         "data": {
           "overwrite": "I enabled overwrite on the recorder",
           "continuous": "Expect continuous recording on all monitored channels",
-          "door1": "Intercom 1 · IPv4",
-          "door2": "Intercom 2 · IPv4",
-          "door_cam1": "Intercom 1 · Live view",
-          "door_cam2": "Intercom 2 · Live view",
           "watch1": "Monitor channel 1",
           "cam1": "Live view 1",
           "watch2": "Monitor channel 2",
@@ -462,17 +452,80 @@
       },
       "health": {
         "title": "Diagnostics",
-        "description": "Checks every minute. Addresses are optional. Saved intercom and CG3006 addresses are used if blank. NAS and Hue use TCP checks, other local checks use ping.",
+        "description": "Checks every minute. Addresses are optional. Saved intercom and CG3006 addresses are used if blank. NAS ping and the DSM TCP port are checked separately. Hue uses TCP only.Blank addresses can be tracked automatically. Entered addresses stay fixed.\n\nAutomatic addresses · {auto}",
         "data": {
           "enabled": "Local checks and router ping",
           "public": "Allow external ping (Cloudflare and Google)",
           "alerts": "Grouped notification after three failures",
-          "nas": "NAS · IPv4 · TCP 5001",
+          "nas": "NAS · IPv4",
+          "nas_port": "DSM · TCP port (1–65535)",
           "hue": "Hue Bridge · IPv4 · TCP 443",
           "alarm": "DSC · IPv4",
           "modem": "Modem · IPv4",
           "door1": "Intercom 1 · IPv4",
           "door2": "Intercom 2 · IPv4"
+        }
+      },
+      "router_menu": {
+        "title": "Synology router",
+        "menu_options": {
+          "direct": "Direct Synology connection",
+          "disconnect": "Use existing Home Assistant sensors",
+          "overview_settings": "Back"
+        }
+      },
+      "switch_menu": {
+        "title": "TP-Link switch",
+        "menu_options": {
+          "tplink": "TP-Link TL-SG1024DE",
+          "remove_tplink": "Disconnect TP-Link",
+          "overview_settings": "Back"
+        }
+      },
+      "deco_menu": {
+        "title": "TP-Link Deco",
+        "menu_options": {
+          "deco": "TP-Link Deco · direct connection",
+          "remove_deco": "Disconnect Deco",
+          "overview_settings": "Back"
+        }
+      },
+      "nvr_menu": {
+        "title": "Hikvision NVR",
+        "menu_options": {
+          "nvr": "Hikvision NVR · ISAPI",
+          "nvr_monitor": "NVR · Cameras and alerts",
+          "remove_nvr": "Disconnect NVR",
+          "overview_settings": "Back"
+        }
+      },
+      "modem_menu": {
+        "title": "Telekom cable modem",
+        "menu_options": {
+          "cg3006": "Direct KAON CG3006 connection",
+          "remove_cm": "Remove CG3006 connection",
+          "kaon": "Identify KAON model",
+          "manual_modem": "Manual KAON setup",
+          "overview_settings": "Back"
+        }
+      },
+      "intercom": {
+        "title": "Hikvision intercom",
+        "description": "Local addresses and optional camera entities.",
+        "data": {
+          "door1": "Intercom 1 · IPv4",
+          "door2": "Intercom 2 · IPv4",
+          "door_cam1": "Intercom 1 · Live view",
+          "door_cam2": "Intercom 2 · Live view"
+        }
+      },
+      "advanced_menu": {
+        "title": "Advanced settings",
+        "description": "Manual diagnostic addresses take priority. Disabling history clears snapshots.",
+        "data": {
+          "timeline": "Network history · 7 days, up to 256 changes",
+          "notify_new": "Notify about new untrusted devices",
+          "follow": "Track empty diagnostic fields by MAC"
         }
       }
     },

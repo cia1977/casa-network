@@ -337,20 +337,14 @@
       "overview_settings": {
         "title": "Casa Network",
         "menu_options": {
-          "direct": "Közvetlen Synology-kapcsolat",
-          "disconnect": "Vissza a Home Assistant érzékelőihez",
-          "kaon": "KAON típusfelismerés",
-          "manual_modem": "KAON kézi beállítás",
-          "cg3006": "Közvetlen KAON CG3006-kapcsolat",
-          "remove_cm": "CG3006-kapcsolat törlése",
-          "tplink": "TP-Link TL-SG1024DE",
-          "remove_tplink": "TP-Link leválasztása",
-          "deco": "TP-Link Deco · közvetlen kapcsolat",
-          "remove_deco": "Deco leválasztása",
-          "nvr": "Hikvision NVR · ISAPI",
-          "remove_nvr": "NVR leválasztása",
-          "nvr_monitor": "NVR · Kamerák és értesítések",
-          "health": "Diagnosztika"
+          "router_menu": "Synology router",
+          "switch_menu": "TP-Link switch",
+          "deco_menu": "TP-Link Deco",
+          "nvr_menu": "Hikvision NVR",
+          "intercom": "Hikvision kaputelefon",
+          "modem_menu": "Telekom kábelmodem",
+          "health": "Diagnosztika",
+          "advanced_menu": "Speciális beállítások"
         }
       },
       "kaon_pinned": {
@@ -434,14 +428,10 @@
       },
       "nvr_monitor": {
         "title": "NVR · Kamerák és értesítések",
-        "description": "A beállítások csak a Casa Networkre vonatkoznak. Ellenőrizd a javasolt címeket és kamerákat. A figyelt és a működés közben online észlelt kamerákról két egymást követő kieséskor HA-értesítés érkezik. Mozgásra rögzítésnél hagyd kikapcsolva a folyamatos felvétel ellenőrzését.",
+        "description": "Kameraentitások, figyelt csatornák és rögzítés.",
         "data": {
           "overwrite": "A rögzítőn engedélyeztem a felülírást",
           "continuous": "Folyamatos felvételt várok minden figyelt csatornán",
-          "door1": "Kaputelefon 1 · IPv4",
-          "door2": "Kaputelefon 2 · IPv4",
-          "door_cam1": "Kaputelefon 1 · Élőkép",
-          "door_cam2": "Kaputelefon 2 · Élőkép",
           "watch1": "1. csatorna figyelése",
           "cam1": "1. csatorna élőképe",
           "watch2": "2. csatorna figyelése",
@@ -462,17 +452,80 @@
       },
       "health": {
         "title": "Diagnosztika",
-        "description": "Percenkénti ellenőrzés. A címek opcionálisak. Üresen a két kaputelefon és a CG3006 mentett címét használjuk, ha van. A NAS és a Hue esetén csak TCP-kapcsolatot vizsgálunk. A többi helyi mérés pinget használ.",
+        "description": "Percenkénti ellenőrzés. A címek opcionálisak. Üresen a két kaputelefon és a CG3006 mentett címét használjuk, ha van. A NAS pingválaszát és a DSM TCP-portját külön mérjük. A Hue esetén csak TCP-kapcsolatot vizsgálunk. Az üres címek automatikusan követhetők. A kézi cím rögzített.\n\nAutomatikusan használt címek · {auto}",
         "data": {
           "enabled": "Helyi mérések és router ping",
           "public": "Külső ping engedélyezése (Cloudflare és Google)",
           "alerts": "Összevont értesítés három hibás mérés után",
-          "nas": "NAS · IPv4 · TCP 5001",
+          "nas": "NAS · IPv4",
+          "nas_port": "DSM · TCP-port (1–65535)",
           "hue": "Hue Bridge · IPv4 · TCP 443",
           "alarm": "DSC · IPv4",
           "modem": "Modem · IPv4",
-          "door1": "Kaputelefon 1 · IPv4",
-          "door2": "Kaputelefon 2 · IPv4"
+          "door1": "Beltéri kaputelefon · IPv4",
+          "door2": "Kültéri kaputelefon · IPv4"
+        }
+      },
+      "router_menu": {
+        "title": "Synology router",
+        "menu_options": {
+          "direct": "Közvetlen Synology-kapcsolat",
+          "disconnect": "Vissza a Home Assistant érzékelőihez",
+          "overview_settings": "Vissza"
+        }
+      },
+      "switch_menu": {
+        "title": "TP-Link switch",
+        "menu_options": {
+          "tplink": "TP-Link TL-SG1024DE",
+          "remove_tplink": "TP-Link leválasztása",
+          "overview_settings": "Vissza"
+        }
+      },
+      "deco_menu": {
+        "title": "TP-Link Deco",
+        "menu_options": {
+          "deco": "TP-Link Deco · közvetlen kapcsolat",
+          "remove_deco": "Deco leválasztása",
+          "overview_settings": "Vissza"
+        }
+      },
+      "nvr_menu": {
+        "title": "Hikvision NVR",
+        "menu_options": {
+          "nvr": "Hikvision NVR · ISAPI",
+          "nvr_monitor": "NVR · Kamerák és értesítések",
+          "remove_nvr": "NVR leválasztása",
+          "overview_settings": "Vissza"
+        }
+      },
+      "modem_menu": {
+        "title": "Telekom kábelmodem",
+        "menu_options": {
+          "cg3006": "Közvetlen KAON CG3006-kapcsolat",
+          "remove_cm": "CG3006-kapcsolat törlése",
+          "kaon": "KAON típusfelismerés",
+          "manual_modem": "KAON kézi beállítás",
+          "overview_settings": "Vissza"
+        }
+      },
+      "intercom": {
+        "title": "Hikvision kaputelefon",
+        "description": "A beltéri és kültéri egység helyi címe és választható kameraentitása.",
+        "data": {
+          "door1": "Beltéri kaputelefon · IPv4",
+          "door2": "Kültéri kaputelefon · IPv4",
+          "door_cam1": "Kaputelefon 1 · Élőkép",
+          "door_cam2": "Kaputelefon 2 · Élőkép"
+        }
+      },
+      "advanced_menu": {
+        "title": "Speciális beállítások",
+        "description": "A kézzel megadott diagnosztikai címek mindig elsőbbséget élveznek. Az időgép kikapcsolása törli az időgép pillanatképeit.",
+        "data": {
+          "timeline": "Hálózati időgép · 7 nap, legfeljebb 256 változás",
+          "notify_new": "Értesítés új, nem megbízható eszközről",
+          "follow": "Üres diagnosztikai címek követése MAC alapján"
         }
       }
     },

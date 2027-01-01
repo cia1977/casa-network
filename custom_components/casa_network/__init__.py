@@ -82,6 +82,8 @@ async def async_setup_entry(hass, entry):
         notify_health([])
     if DOMAIN not in hass.data:
         websocket_api.async_register_command(hass, ws_health)
+        websocket_api.async_register_command(hass, ws_overview)
+        websocket_api.async_register_command(hass, ws_timeline)
         websocket_api.async_register_command(hass, ws_meter_ids)
         websocket_api.async_register_command(hass, ws_ports)
         websocket_api.async_register_command(hass, ws_switch_restart)
@@ -226,11 +228,62 @@ async def async_setup_entry(hass, entry):
     if poller and not entry.data.get("deco"):
         entry.async_on_unload(async_track_time_interval(hass, sample_map, timedelta(seconds=60)))
         hass.async_create_task(sample_map())
+    from .insights import capture, collect, inventory, meters, follow
+    options=entry.data.get("insights",{})
+    if not options.get("timeline",True):
+        health.state["frames"]=[]
+    def sample_insights(now):
+        metrics,health.nas=meters(hass,entry,registry)
+        collect(health.state,metrics,now)
+        if not poller or not poller.last_update_success or poller.failure:
+            return
+        devices=poller.router.inventory
+        unit=entry.runtime_data.get("deco")
+        if not devices or (unit and unit.data.get("error")):
+            return
+        known=inventory_names(hass,entry,devices)["known"]
+        items=inventory(devices,book.data,known,unit.data if unit else {})
+        if not items:
+            return
+        health.names={m:x["name"] for m,x in items.items()}
+        health.targets=follow(entry.data,items,health.state.setdefault("pins",{}),health.base)
+        new=capture(health.state,items,now,options,book.data.get("profiles",{}))
+        if new:
+            persistent_notification.async_create(hass,
+                f"{len(new)} új eszköz jelent meg. Ellenőrizd a Térkép fülön.\n\n"+
+                ", ".join(m for m in new[:10] if len(m)==17),
+                title="Casa Network · Új eszköz",notification_id=f"casa_new_{entry.entry_id}")
+    entry.runtime_data["sample_insights"]=sample_insights
     async def observe_health(_now=None):
         await health.refresh(entry.runtime_data)
     entry.async_on_unload(async_track_time_interval(hass, observe_health, timedelta(seconds=60)))
     hass.async_create_task(observe_health())
     return True
+
+
+def _health(hass):
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        runtime=getattr(entry,"runtime_data",None)
+        if isinstance(runtime,dict) and runtime.get("health"):
+            return runtime["health"]
+    return None
+
+
+@websocket_api.websocket_command({"type":"casa_network/summary"})
+@websocket_api.require_admin
+@callback
+def ws_overview(hass,connection,msg):
+    monitor=_health(hass)
+    connection.send_result(msg["id"],dict(monitor.summary(),nas=monitor.nas,
+        space=[[int(k),v["space"][0]/v["space"][1]] for k,v in monitor.state.get("metrics",{}).items() if "space" in v]) if monitor else {})
+
+
+@websocket_api.websocket_command({"type":"casa_network/timeline","at":int})
+@websocket_api.require_admin
+@callback
+def ws_timeline(hass,connection,msg):
+    monitor=_health(hass)
+    connection.send_result(msg["id"],monitor.history(msg["at"]) if monitor else {})
 
 
 @websocket_api.websocket_command({"type":"casa_network/health"})
@@ -434,6 +487,9 @@ async def async_remove_entry(hass, entry):
     if "modem_model" in entry.data:
         await gateway.async_remove_entry(hass, entry)
     else:
+        from homeassistant.components import persistent_notification
+        for key in ("health","new"):
+            persistent_notification.async_dismiss(hass,f"casa_{key}_{entry.entry_id}")
         await Store(hass, 1, f"casa_network.health_{entry.entry_id}", private=True).async_remove()
         await Store(hass, 1, f"casa_network.map_{entry.entry_id}", private=True).async_remove()
         await Store(hass, 1, f"casa_network.port_tests_{entry.entry_id}", private=True).async_remove()

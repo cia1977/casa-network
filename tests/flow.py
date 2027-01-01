@@ -91,8 +91,17 @@ async def check():
         assert menu==await f.async_step_overview_settings()
         for option in menu["menu_options"]:
             result=await getattr(f,"async_step_"+option)()
-            assert result["step_id"]==option and result["type"]=="form"
+            assert result["step_id"]==option
+            if result["type"]=="menu":
+                assert result["menu_options"][-1]=="overview_settings"
+                for child in result["menu_options"][:-1]:
+                    form=await getattr(f,"async_step_"+child)()
+                    assert form["type"]=="form" and form["step_id"]==child
+            else:
+                assert result["type"]=="form"
     await check_menu()
+    result=await f.async_step_health({"enabled":True,"nas":"192.168.1.10","nas_port":"29000"})
+    assert result["data_updates"]["health"]["nas_port"]==29000
     assert isinstance(f.async_get_options_flow(overview),Sources)
     menu=await f.async_step_user()
     assert 'overview' not in menu['menu_options'] and 'manual' in menu['menu_options']

@@ -5,7 +5,7 @@ from time import time
 
 LAN = tuple(map(IPv4Network, ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 PUBLIC = {"Cloudflare":"1.1.1.1","Google":"8.8.8.8"}
-LOCAL = {"nas":("Synology NAS",5001),"hue":("Hue Bridge",443),"alarm":("DSC",None),
+LOCAL = {"nas":("Synology NAS",None),"hue":("Hue Bridge",443),"alarm":("DSC",None),
          "door1":("Kaputelefon 1",None),"door2":("Kaputelefon 2",None),"modem":("Modem",None)}
 
 
@@ -52,6 +52,8 @@ def targets(data):
                 value=(data.get("cg3006") or data.get("kaon") or {}).get("host")
             if ip:=private(value):
                 out[title]=(ip,port)
+                if key=="nas":
+                    out["Synology DSM"]=(ip,opts.get("nas_port",5001))
         if ip:=private(data.get("srm",{}).get("host")):
             out["Router"]=(ip,None)
     if opts.get("public"):
@@ -63,6 +65,9 @@ class Health:
     def __init__(self,data,store,alert):
         self.opts=data.get("health",{})
         self.targets=targets(data)
+        self.names={}
+        self.nas=[]
+        self.base=dict(self.targets)
         self.switch_host=data.get("tplink",{}).get("host")
         self.store,self.alert=store,alert
         self.lock=asyncio.Lock()
@@ -99,6 +104,12 @@ class Health:
             test=runtime.get("port_test")
             if test and test.job:
                 return
+            if sample:=runtime.get("sample_insights"):
+                try:
+                    sample(int(time()))
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception("Optional local observations failed")
             results=await asyncio.gather(*(check(*target) for target in self.targets.values()),return_exceptions=True)
             if self.stopped:
                 return
@@ -171,10 +182,11 @@ class Health:
         if recorder and rows["Hikvision NVR"].get("ok") is False:
             issues["Hikvision NVR"]="A rögzítő nem ad adatot. A kamerák állapota nem állapítható meg. Ellenőrizd az NVR kapcsolatát és a hozzáférést."
         if self.opts.get("alerts"):
+            parent_blocked=blocked.copy()
             for device in devices or []:
                 for label,row in rows.items():
                     if row.get("ip") and row["ip"]==device.get("ip") and row.get("ok") is False:
-                        if device.get("mac") in blocked:
+                        if device.get("mac") in parent_blocked:
                             row["grouped"]=True
                         blocked.add(device.get("mac"))
         self.blocked=blocked if self.opts.get("alerts") else set()
@@ -189,6 +201,15 @@ class Health:
             issues["router"]="A router nem válaszol a pingre."
         for label,row in rows.items():
             if row.get("grouped") or label in PUBLIC or label in ("Internet","Router","Deco","Hikvision NVR") or row["ok"] is not False:
+                continue
+            if label=="Synology NAS" and rows.get("Synology DSM",{}).get("ok") is not None:
+                # A working DSM port proves reachability even if ICMP is filtered.
+                continue
+            if label=="Synology DSM":
+                ping=rows.get("Synology NAS",{}).get("ok")
+                info=("A NAS válaszol a pingre." if ping else
+                      "A NAS a pingre sem válaszol." if ping is False else "Nincs pingmérés.")
+                issues[label]=f"Synology DSM · A TCP-kapcsolat sikertelen a(z) {row['tcp']}. porton. {info}"
                 continue
             if label.startswith("Kaputelefon") and all(rows.get(f"Kaputelefon {i}",{}).get("ok") is False for i in (1,2)):
                 issues["doors"]="Mindkét kaputelefon elérhetetlen. Ellenőrizd a közös PoE switchet és a kábelét."
@@ -237,7 +258,7 @@ class Health:
     def record(self,rows,now,fresh):
         hours=self.state["hours"]
         hour=now//3600
-        self.state["hours"]={k:v for k,v in hours.items() if hour-720<int(k)<=hour}
+        self.state["hours"]={k:v for k,v in hours.items() if hour-1512<int(k)<=hour}
         replies=[rows.get(k,{}).get("ok") for k in PUBLIC]
         internet=True if any(replies) else False if replies==[False,False] else None
         outages=self.state["outages"]
@@ -247,7 +268,7 @@ class Health:
             rows["Internet"]={"ok":internet}
             if not internet and (not outages or "end" in outages[0]):
                 outages.insert(0,{"start":now})
-                del outages[100:]
+                del outages[512:]
             if internet and outages and "end" not in outages[0]:
                 outages[0]["end"]=now
         for key in (*PUBLIC,"Router","Internet"):
@@ -262,10 +283,29 @@ class Health:
                     bucket[2+i*2]+=row[attr]
                     bucket[3+i*2]+=1
 
+    def summary(self):
+        return {key:self.current.get(key) for key in ("time","issues","rows")}
+
+    def history(self,at):
+        frames=self.state.get("frames",[])
+        previous=next((x for x in frames if x["at"]==at),None) if at else (frames[0] if frames else None)
+        changes=[]
+        remaining=100
+        for i in range(len(frames)-1,0,-1):
+            a,b=frames[i-1]["nodes"],frames[i]["nodes"]
+            diff=[[m,a.get(m),b.get(m)] for m in sorted(a.keys()|b.keys()) if a.get(m)!=b.get(m)][:remaining]
+            if diff:
+                changes.append([frames[i]["at"],diff])
+                remaining-=len(diff)
+            if not remaining:
+                break
+        return dict(times=[x["at"] for x in frames],before=previous,latest=frames[-1] if frames else None,changes=changes)
+
     def view(self):
         now=int(time())
-        return {**self.current,"enabled":bool(self.opts.get("enabled")),"public":bool(self.opts.get("public")),
+        return {**self.current,"metrics":self.state.get("metrics",{}),"enabled":bool(self.opts.get("enabled")),"public":bool(self.opts.get("public")),
                 "alerts":bool(self.opts.get("alerts")),"hours":self.state["hours"],"outages":self.state["outages"],
-                "clients":[dict(mac=m,name=v["name"],node=v.get("node"),since=v.get("since") if v.get("up") and now-v["sample"]<100 else None,
+                "automatic":[k for k in self.targets if k not in self.base],
+                "clients":[dict(mac=m,name=self.names.get(m) or v["name"],node=v.get("node"),since=v.get("since") if v.get("up") and now-v["sample"]<100 else None,
                                 drops=sum(t>now-86400 for t in v["drops"]),moves=sum(t>now-86400 for t in v["moves"]))
                            for m,v in self.state["clients"].items() if now-v["sample"]<86400]}

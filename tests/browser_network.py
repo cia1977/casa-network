@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.10.0.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.11.0.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -78,6 +78,20 @@ with sync_playwright() as pw:
     page.locator('[data-tab="5"]').click()
     page.locator('[data-jump="12"]').wait_for(timeout=4000)
     assert page.locator('[data-device]:visible').count()==2
+    page.locator('[data-pan]').click(timeout=3000)
+    page.locator('[data-zoom="1"]').click(timeout=3000)
+    assert page.locator('.panmap').evaluate("e=>parseFloat(e.style.zoom)")>1
+    page.locator('.panmap [data-info]').first.click(timeout=3000)
+    page.locator('dialog').get_by_text('Bezárás').click(timeout=3000)
+    page.locator('[data-pan]').click(timeout=3000)
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel'), ws=p.h.callWS;
+      p.h.callWS=async q=>q.type==='casa_network/timeline'?{times:[1,2],before:{at:1,nodes:{a:['First','10.1.1.2','LAN','1']}},latest:{at:2,nodes:{a:['First','10.1.1.5','LAN','1']}}}:ws(q)
+    }""")
+    page.locator('[data-time]').click(timeout=3000)
+    page.locator('[data-compare]').wait_for(timeout=3000)
+    assert '10.1.1.5' in page.locator('main').inner_text()
+    page.locator('[data-time]').click(timeout=3000)
     page.evaluate("""()=>{
       const p=document.querySelector('casa-network-panel'), original=p.inventory, profiles=p.profiles;
       try{
@@ -334,6 +348,10 @@ with sync_playwright() as pw:
         outages:[{start:100,end:160}]}:ws(q)}""")
     page.locator('[data-tab="6"]').click(timeout=3000)
     page.locator('[data-quality="168"]').wait_for(timeout=3000)
+    with page.expect_download(timeout=6000) as export:
+        page.locator('[data-pdf="0"]').click(timeout=3000)
+    pdf=export.value.path().read_bytes()
+    assert pdf.startswith(b"%PDF-1.4") and pdf.endswith(b"%%EOF\n")
     assert page.locator('.health-grid [data-copy]').count()==1
     assert page.locator('.quality-grid .barpair').count()==48
     assert page.locator('.match-info img').count()==0

@@ -14,9 +14,11 @@ assert not m["targets"]({"srm":{"host":"192.168.1.1"}})
 cfg=dict(health=dict(enabled=True,alerts=True,nas="192.168.1.10",hue="192.168.1.11"),
          nvr=dict(doors=["192.168.1.7","192.168.1.8"]),srm=dict(host="192.168.1.1"))
 targets=m["targets"](cfg)
-assert len(targets)==5 and targets["Synology NAS"][1]==5001 and "Google" not in targets
+assert len(targets)==6 and targets["Synology NAS"][1] is None and targets["Synology DSM"][1]==5001 and "Google" not in targets
 cfg["health"]["public"]=True
-assert len(m["targets"](cfg))==7
+assert len(m["targets"](cfg))==8
+cfg["health"]["nas_port"]=29000
+assert m["targets"](cfg)["Synology DSM"]==("192.168.1.10",29000)
 alerts=[]
 h=Health(cfg,MagicMock(),alerts.append)
 devices=[dict(mac="m",name="A",online=True,link="wifi")]
@@ -56,8 +58,8 @@ sw.snapshot.update(time=3,ports=[dict(port=10,speed=100)])
 sample(4980,True,True)
 assert h.state["ports"]["10"]["drops"]==1 and h.state["ports"]["10"]["connected"]==4980
 assert not h.blocked
-sample(800*3600,True,True)
-assert list(h.state["hours"])==["800"]
+sample(1600*3600,True,True)
+assert list(h.state["hours"])==["1600"]
 async def exercise():
     store=MagicMock()
     store.async_load=AsyncMock(return_value=None)
@@ -67,11 +69,19 @@ async def exercise():
     mock=AsyncMock(return_value={"ok":True})
     with patch.dict(health.refresh.__globals__,check=mock):
         await health.refresh(runtime)
-        assert mock.await_count==7
+        assert mock.await_count==8
         assert health.view()["rows"]["Router"]["ok"]
         await health.close()
         await health.refresh(runtime)
-        assert mock.await_count==7
+        assert mock.await_count==8
     store.async_save.assert_awaited_once()
 asyncio.run(exercise())
 print("OK: opt-in, target scope, grouped outages, sample gaps, Wi-Fi, retention, port drops, unload")
+
+for ping,tcp,problem in ((True,False,True),(False,False,True),(False,True,False),(True,True,False)):
+    for i in range(3):
+        sample(900*3600+60*i,True,True,**{"Synology NAS":{"ok":ping,"ip":"192.168.1.10"},
+                                             "Synology DSM":{"ok":tcp,"tcp":29000,"ip":"192.168.1.10"}})
+    assert len(h.current["active"])==int(problem)
+    if problem:
+        assert "29000" in h.current["active"][0]

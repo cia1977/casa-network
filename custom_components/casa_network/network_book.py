@@ -29,6 +29,10 @@ def clean(payload):
                 out[key] = {"name": name.strip(), "icon": icon}
                 if type(value.get("watch",False)) is not bool:
                     raise ValueError
+                if type(value.get("trusted",False)) is not bool:
+                    raise ValueError
+                if value.get("trusted"):
+                    out[key]["trusted"]=True
                 if value.get("watch"):
                     out[key]["watch"] = True
                 continue
