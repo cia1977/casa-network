@@ -32,8 +32,14 @@ async def main():
         except lib['SwitchError']:pass
         else:raise AssertionError()
     p=lib['Ports']({})
+    b[1]['tx']+=60
+    b[2]['rx']=0
     p.refresh.__globals__['read_ports']=AsyncMock(side_effect=[a,b])
-    await p.refresh();await p.refresh()
+    await p.refresh()
+    assert 'pps' not in p.snapshot['ports'][1]
+    p.last_sample-=60
+    await p.refresh()
+    assert 'pps' not in b[0] and 0.9<b[1]['pps']<=1 and 'pps' not in b[2] and b[3]['pps']==0
     assert p.snapshot['events'][0]['port']==1 and p.snapshot['ports'][0]['errors_delta']==3
 asyncio.run(main())
 print('OK: daily series, duplicates, repeat alert, retention, port layout, errors, link changes, LAN consent')

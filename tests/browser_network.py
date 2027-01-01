@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.11.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.12.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -36,6 +36,13 @@ with sync_playwright() as pw:
     page.get_by_text("Switch",exact=True).click()
     page.locator('[data-port="24"]').click(timeout=3000)
     assert page.locator('[data-port]').count()==24
+    assert page.locator('[data-port] .port-led').count()==24
+    page.evaluate("()=>{const p=document.querySelector('casa-network-panel');p.ports.ports[23].pps=4;p.draw()}")
+    led=page.locator('[data-port="24"] .port-led.up.busy')
+    assert led.evaluate("el=>getComputedStyle(el).animationName")=="portActivity"
+    page.emulate_media(reduced_motion="reduce")
+    assert led.evaluate("el=>getComputedStyle(el).animationName")=="none"
+    page.emulate_media(reduced_motion="no-preference")
     assert page.locator("nav button").all_text_contents()==["Áttekintés","Router","Switch","Térkép","Kábelmodem","Rendszer"]
     page.locator('[data-assignment="24"]').select_option("router")
     assert '10.0.0.1' in page.locator('[data-port="24"]').inner_text()
@@ -47,6 +54,7 @@ with sync_playwright() as pw:
     assert "192.168.1.22" in tile.inner_text()
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.ports.ports[23].speed=0;p.draw()}""")
     assert "192.168.1.22" not in tile.inner_text()
+    assert tile.locator('.port-led.down').count()==1
     page.locator('[data-discover]').click()
     page.get_by_text("12. port · Hasonló forgalom",exact=True).wait_for(timeout=3000)
     assert page.locator('[data-approve="2"]').count()==0
@@ -163,6 +171,7 @@ with sync_playwright() as pw:
     page.locator('[data-import]').click(timeout=4000)
     page.locator('[data-tree]').click()
     assert page.locator('[data-socket]').count()==24
+    assert page.locator('[data-socket] .port-led').count()==24
     assert 'Printer' in page.locator('[data-socket="12"]').inner_text()
     assert not page.locator('.leaves').first.is_visible()
     page.locator('[data-fold="deco"]').click()

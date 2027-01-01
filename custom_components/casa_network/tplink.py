@@ -78,6 +78,7 @@ class Ports:
         self.discovery = PortDiscovery()
         self.settings=settings
         self.snapshot={"ports":[],"events":[],"error":"waiting"}
+        self.last_sample=None
         self.lock=asyncio.Lock()
 
     async def refresh(self, now=None):
@@ -89,16 +90,24 @@ class Ports:
             except SwitchError as err:
                 self.match = TrafficMatch()
                 self.discovery = PortDiscovery()
+                self.last_sample=None
                 self.snapshot={**self.snapshot,"error":str(err)}
                 return
             clients = self.clients()
             self.discovery.observe(rows, clients, monotonic())
             self.match.observe(rows, self.traffic() if clients else None, monotonic())
             stamp=datetime.now(timezone.utc).isoformat()
+            current=monotonic()
+            elapsed=current-self.last_sample if self.last_sample is not None else 0
+            self.last_sample=current
             events=list(self.snapshot["events"])
             for old,new in zip(self.snapshot["ports"],rows):
                 if old["speed"] is not None and new["speed"] is not None and old["speed"]!=new["speed"]:
                     events.insert(0,dict(port=new["port"],speed=new["speed"],time=stamp))
+                if (0 < elapsed <= 180 and old["enabled"] and new["enabled"]
+                        and new["speed"] and old["speed"]==new["speed"]
+                        and new["tx"]>=old["tx"] and new["rx"]>=old["rx"]):
+                    new["pps"]=sum(new[k]-old[k] for k in ("tx","rx"))/elapsed
                 if all(new[k]>=old[k] for k in ("tx_bad","rx_bad","tx","rx")):
                     new["errors_delta"]=sum(new[k]-old[k] for k in ("rx_bad","tx_bad"))
             self.snapshot={"time":stamp,"ports":rows,"events":events[:40],"error":None}

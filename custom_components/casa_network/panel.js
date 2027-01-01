@@ -32,6 +32,13 @@ function timeline(rows,start,end){
  add(end);
  return {spans,up,down,unknown:end-start-up-down};
 }
+function portLed(port,stale){
+ const mode=stale?'unknown':port.enabled===false||port.speed===0?'down':port.speed>0?'up':'unknown';
+ const busy=mode==='up'&&port.pps>0;
+ const label=mode==='unknown'?'Nincs friss állapot':mode==='down'?(port.enabled===false?'Letiltva':'Nincs kapcsolat'):
+  'Aktív kapcsolat'+(busy?' · Forgalom az előző mérés óta':'');
+ return `<span class="port-led ${mode}${busy?' busy':''}" role="img" aria-label="${label}" title="${label}" style="--delay:-${(+port.port*397)%2600}ms"></span>`
+}
 const css=`
 .bands{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
 .band{padding:18px;text-align:left;display:flex;align-items:center;gap:14px}
@@ -67,7 +74,12 @@ a{color:var(--gold)}.note{margin-top:20px;font-size:14px}
 .pill{padding:7px 13px;border:1px solid #ffd58770;border-radius:22px;margin:3px}.pill[aria-pressed=true]{background:#724b18;color:#ffe1a6}
 select[data-assignment]{display:block;width:100%;max-width:100%;box-sizing:border-box;margin:8px 0;padding:10px;border:1px solid #75654e;border-radius:10px;color:#fff;background:#232329;font:inherit}
 .match-info{margin:12px 0;overflow-wrap:anywhere}.match-info .line{padding:7px 0;border-bottom:1px solid #ffffff20}.match-info>small{display:block;margin-top:8px}.ports{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;margin-top:18px}
-.ports button{padding:12px 3px;border-radius:13px;font-size:14px}.ports b{font-size:21px}.ports small{display:inline-block;max-width:95%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ports button{position:relative;padding:12px 3px;border-radius:13px;font-size:14px}.ports b{font-size:21px}.ports small{display:inline-block;max-width:95%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.port-led{position:absolute;top:7px;left:7px;width:8px;height:8px;border-radius:50%;color:#9ba1a8;background:currentColor;box-shadow:0 0 0 1px #0009,0 0 6px currentColor;pointer-events:none}
+.port-led.up{color:#55fa93}.port-led.down{color:#ffd447}
+@keyframes portActivity{0%,62%,77%,100%{opacity:1}68%{opacity:.32}}
+@media(prefers-reduced-motion:no-preference){.port-led.busy{animation:portActivity 2.6s ease-in-out var(--delay) infinite}}
+@media(max-width:550px){.port-led{width:6px;height:6px;left:5px;top:5px}}
 .ports [aria-pressed=true]{outline:2px solid currentColor}
 @media(max-width:1100px){.ports{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:550px){.ports{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -318,7 +330,7 @@ class CasaNetwork extends HTMLElement{
  async mountDetails(slot){
   if(!slot)return;
   try{
-   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.8.11.js');
+   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.8.12.js');
    if(!slot.isConnected||!this.detailsOpen||this.tab!==2)return;
    const panel=document.createElement('casa-modem-panel');
    panel.setAttribute('embedded','');panel.hass=this.h;
@@ -585,7 +597,7 @@ class CasaNetwork extends HTMLElement{
    const mac=this.links[p.port],d=mac==='router'?{name:'Synology Router',online:true,ip:r.router?.ip}:mac&&devices.find(x=>x.mac===mac&&!x.via);
    const name=this.labels[p.port]||d?.name||mac||'Nincs párosítás';
    const hint=[p.port+'. port',mac==='router'?'Uplink':'',sw.error?'Korábbi mérés':'',p.speed?p.speed+' Mbit/s':p.speed===0?'Nincs kapcsolat':'Ismeretlen',name,d?.online&&p.speed?d.ip:''].filter(Boolean).join(' · ');
-   return `<button data-socket="${p.port}" class="glass ${p.speed===1000?'good':p.speed?'gold':'none'}" title="${escapeText(hint)}" aria-label="${escapeText(hint)}"><b>${p.port}</b>${mac==='router'?'<small>Uplink · '+escapeText(r.router?.ip||'—')+'</small>':''}${p.speed?`<small>${escapeText(name)}</small><small>${p.speed} Mbit/s</small>`:''}</button>`
+   return `<button data-socket="${p.port}" class="glass ${p.speed===1000?'good':p.speed?'gold':'none'}" title="${escapeText(hint)}" aria-label="${escapeText(hint)}">${portLed(p,sw.error)}<b>${p.port}</b>${mac==='router'?'<small>Uplink · '+escapeText(r.router?.ip||'—')+'</small>':''}${p.speed?`<small>${escapeText(name)}</small><small>${p.speed} Mbit/s</small>`:''}</button>`
   };
   const tree=`<button class="pill" data-tree aria-expanded="${!!this.treeOpen}">${this.treeOpen?'Faábra bezárása':'Faábra · portok és kliensek'}</button>`+
    (this.treeOpen?'<div class="tree">'+
@@ -679,9 +691,11 @@ class CasaNetwork extends HTMLElement{
   return `<h2>TP-Link TL-SG1024DE · 24 port</h2>${s.error?'<p class="bad">'+msg+'</p>':''}
   ${list.length?`<small>${s.error?'Korábbi állapot':'Mérés'} · ${when(s.time)} · ${active.length} aktív · ${gig.length} gigabites · ${list.filter(p=>p.speed===0).length} kapcsolat nélkül</small>
   ${this.storageStatus()}${this.discoveryView()}
-  <div class="ports">${list.map(r=>`<button data-port="${r.port}" aria-pressed="${selected===r}" class="glass ${r.speed===1000?'good':r.speed?'gold':'none'}" title="${name(r)}"><b>${r.port}</b>${isRouter(r)?'<ha-icon icon="mdi:router-network" aria-label="Uplink"></ha-icon>':''}${this.links[r.port]?'<span class="good" aria-label="Párosítva"> ✓</span>':''}<br><small>${name(r)}</small>${this.links[r.port]?'<br><small>'+address(r)+'</small>':''}<br>${r.speed||'—'}${r.errors_delta?' ⚠':''}</button>`).join('')}</div>
+  <small style="display:block;margin-top:12px">Zöld · aktív kapcsolat　 Sárga · nincs kapcsolat　 Szürke · ismeretlen　 Villogás · forgalom az utolsó két mérés között</small>
+  <div class="ports">${list.map(r=>`<button data-port="${r.port}" aria-pressed="${selected===r}" class="glass ${r.speed===1000?'good':r.speed?'gold':'none'}" title="${name(r)} · ${desc(r)}">${portLed(r,s.error)}<b>${r.port}</b>${isRouter(r)?'<ha-icon icon="mdi:router-network" aria-label="Uplink"></ha-icon>':''}${this.links[r.port]?'<span class="good" aria-label="Párosítva"> ✓</span>':''}<br><small>${name(r)}</small>${this.links[r.port]?'<br><small>'+address(r)+'</small>':''}<br>${r.speed||'—'}${r.errors_delta?' ⚠':''}</button>`).join('')}</div>
   <div class="glass block"><div class="line"><b>${name(selected)} · ${desc(selected)} ${selected.duplex}</b><button class="pill right" data-rename="${selected.port}">Elnevezés</button></div>
   ${assignment(selected)}
+  ${!s.error&&Number.isFinite(selected.pps)?`<p>Átlagos forgalom · ${fmt(selected.pps)} csomag/s (küldött és fogadott)</p>`:''}
   <p>Adott jó / hibás csomag · ${fmt(selected.tx)} / ${fmt(selected.tx_bad)}</p><p>Fogadott jó / hibás csomag · ${fmt(selected.rx)} / ${fmt(selected.rx_bad)}</p>
   <small>Új hibák az előző mérés óta · ${selected.errors_delta??'–'} · Sebességek Mbit/s-ban</small></div>
   <h2>Kapcsolatváltozások</h2>${s.events.map(e=>'<p>'+when(e.time)+' · '+name(e)+' · '+(e.speed?e.speed+' Mbit/s':'Kapcsolat megszakadt')+'</p>').join('')||'<p>Indítás óta nincs rögzített változás.</p>'}`:''}`;
@@ -834,7 +848,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i])),()=>this.portView(),()=>this.mapView()];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.8.11 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.8.12 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note" ${detail||this.tab===5?"hidden":""}>${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. ${this.admin?'<a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a>':''}</p></main>`;
   this.detailPanel=null;
   if(detail)this.mountDetails(this.shadowRoot.querySelector('#modem-details'));
