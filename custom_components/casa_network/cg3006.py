@@ -54,9 +54,10 @@ def metrics(down, up, status):
     if counts:
         out["errors"] = sum(counts)
         out["error_channels"] = len(counts)
-    temp = value(status.get("temp"))
-    if temp is not None:
-        out["modem_temp"] = temp
+    match = re.fullmatch(r"\s*([+-]?\d{1,4}(?:[.,]\d{1,8})?)\s*(?:degrees?\s+(?:of\s+)?|°\s*)?(Celsius|Fahrenheit|C|F)?\s*", str(status.get("temp","")), re.I)
+    if match:
+        n = float(match[1].replace(",", "."))
+        out["modem_temp"] = round((n-32)*5/9, 1) if (match[2] or "C")[0].upper()=="F" else n
     uptime = re.fullmatch(r"(\d+)d\s+(\d+)h:(\d+)m:(\d+)s", str(status.get("uptime")))
     if uptime:
         days, hours, minutes, seconds = map(int, uptime.groups())

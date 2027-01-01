@@ -1,5 +1,7 @@
 # Casa Network
 
+[0.11.1 · KAON hőmérséklet és eredeti mértékegység](notes/v0.11.1.md)
+
 [0.11.0 · Időgép, havi PDF, NAS-port, térkép és új beállítási menü](notes/v0.11.0.md)
 
 Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét üvegkártyákon közvetlen Synology SRM-mérések és már létező Home Assistant-entitások is megjelenhetnek. Az oldalsávból az alapnézetek normál felhasználóként is megnyithatók. A Switch, Térkép és Diagnosztika nézet rendszergazdáknak érhető el.

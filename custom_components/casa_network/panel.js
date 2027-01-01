@@ -10,6 +10,13 @@ const names = {
 for(let i=1;i<=4;i++){names['drive'+i]='HDD '+i;names['temp'+i]='HDD '+i+' hőmérséklet'}
 const escapeText=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const valid=s=>s && !['unavailable','unknown',''].includes(s.state);
+function modemCelsius(sensor){
+ const raw=sensor?.state,unit=sensor?.attributes?.unit_of_measurement;
+ if(raw==null||!String(raw).trim()||!Number.isFinite(+raw))return NaN;
+ if(unit==='°F'||unit==='F')return Math.round((+raw-32)*50/9)/10;
+ if(unit==='K')return Math.round((+raw-273.15)*10)/10;
+ return !unit||unit==='°C'||unit==='C'?+raw:NaN;
+}
 const fmt=x=>Number(x).toLocaleString('hu-HU',{maximumFractionDigits:2});
 const when=t=>new Date(t).toLocaleString('hu-HU',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const duration=t=>t<60000?Math.round(t/1000)+' mp':Math.floor(t/60000)+' perc';
@@ -373,6 +380,7 @@ class CasaNetwork extends HTMLElement{
   }).join('');
   const value=k=>today.count?fmt(today[k])+' °C':'–';
   return `<section class="glass block"><div class="line"><b>Modemhőmérséklet · ma</b><div class="right">${[7,30].map(n=>'<button class="pill" data-span="'+n+'" aria-pressed="'+(n===count)+'">'+n+' nap</button>').join('')}</div></div>
+  ${h.source?'<small>KAON · Eredeti modemadat · '+escapeText(h.source)+'</small>':''}
   <div class="line"><span>Minimum <b>${value('low')}</b></span><span class="gold">Átlag <b>${value('avg')}</b></span><span>Maximum <b>${value('high')}</b></span><small>${today.count||0} mérés</small></div>
   ${rows.length?`<svg viewBox="-8 0 616 136" role="img" aria-label="Napi minimum, átlag és maximum Celsius-fokban">${plot}</svg><small>Kék · napi tartomány &nbsp; <span class="gold">Arany · napi átlag</span> · ${rows.length}/${count} nap adata</small>`:'<p>Még nincs hőmérsékleti mérés.</p>'}
   <div class="line log"><span>Home Assistant-értesítés · ${h.limit?h.limit+' °C-tól':'kikapcsolva'}</span><button class="pill right" data-limit>Határ beállítása</button></div><small role="status">${escapeText(this.heatMsg||'Saját értesítési határ. A mérések helyben gyűlnek.')}</small></section>`;
@@ -394,7 +402,7 @@ class CasaNetwork extends HTMLElement{
  async mountDetails(slot){
   if(!slot)return;
   try{
-   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.11.0.js');
+   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.11.1.js');
    if(!slot.isConnected||!this.detailsOpen||this.tab!==2)return;
    const panel=document.createElement('casa-modem-panel');
    panel.setAttribute('embedded','');panel.hass=this.h;
@@ -987,7 +995,7 @@ class CasaNetwork extends HTMLElement{
   }).sort((a,b)=>Number(b.online)-Number(a.online)||(a.name||a.mac).localeCompare(b.name||b.mac,'hu'));
   const online=devices.filter(d=>d.online);
   const counts=Object.fromEntries(Object.keys(labels).map(g=>[g,devices.filter(d=>d.group===g).length]));
-  const wan=state('online'),temp=state('modem_temp');
+  const wan=state('online'),temp=modemCelsius(this.h.states[this.ids.modem_temp]);
   const box=(tab,icon,name,info)=>`<button class="node glass" data-tab="${tab}"><ha-icon icon="mdi:${icon}"></ha-icon><span><b>${name}</b><small>${escapeText(info)}</small></span></button>`;
   const branch=(group,icon,title,sub)=>{
    const members=devices.filter(d=>d.group===group);
@@ -1265,8 +1273,9 @@ class CasaNetwork extends HTMLElement{
     else if(k==='backup'&&Number.isFinite(Date.parse(x)))v=when(x);
     else v=(x==='normal'?'Rendben':Number.isFinite(+x)?fmt(x):x)+(u?' '+u:'');
   }
+  if(k==='modem_temp'&&valid(s)&&Number.isFinite(modemCelsius(s)))v=fmt(modemCelsius(s))+' °C';
   if(k==='modem_temp'&&this.heat?.limit&&this.autoModem?.modem_temp===id&&valid(s)&&Number.isFinite(+x)){
-   const c=u==='°F'?(+x-32)*5/9:+x;
+   const c=modemCelsius(s);
    color=c>=this.heat.limit?'bad':'good';
   }
   let stamp='';
@@ -1344,7 +1353,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+this.nasView()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i])),()=>this.portView(),()=>this.mapView(),()=>this.healthView()];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.11.0 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[6,'Diagnosztika'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.11.1 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[6,'Diagnosztika'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note" ${detail||this.tab>=4?"hidden":""}>${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. ${this.admin?'<a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a>':''}</p></main>`;
   this.detailPanel=null;
   if(detail)this.mountDetails(this.shadowRoot.querySelector('#modem-details'));

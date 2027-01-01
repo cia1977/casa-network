@@ -242,8 +242,12 @@ def parse_modem_status(raw):
     put(out,"network_access",_text(raw.get("access")))
     put(out,"cm_ip",_text(raw.get("ip")))
     put(out,"cm_ipv6",_text(raw.get("ipv6")))
-    m=re.fullmatch(r"([-+]?\d+(?:\.\d+)?)\s+degrees? of Celsius",str(raw.get("temp","")),re.I)
-    if m:put(out,"temperature",_number(m.group(1)))
+    match = re.fullmatch(r"\s*([+-]?\d{1,4}(?:[.,]\d{1,8})?)\s*(?:degrees?\s+(?:of\s+)?|°\s*)?(Celsius|Fahrenheit|C|F)\s*", str(raw.get("temp","")), re.I)
+    if match:
+        n = float(match[1].replace(",", "."))
+        unit = match[2][0].upper()
+        out["temperature"] = round((n-32)*5/9, 1) if unit=="F" else n
+        out["temp_source"] = f"{n:g} °{unit}"
     return out
 
 def parse_board(raw):

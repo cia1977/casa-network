@@ -220,6 +220,12 @@ async def main():
             module.__path__=[str(Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/models/kaon_cg3006")]
             sys.modules["gateway_kaon"]=module
             api=import_module("gateway_kaon.api")
+            empty={"channels_data":[]}
+            for raw,expected in [("78 degrees of Fahrenheit",25.6),("77°F",25),("78 degrees of Celsius",78),("25,5 °C",25.5),("78 dB",None)]:
+                parsed=api.parse_modem_status({"temp":raw})
+                assert parsed.get("temperature")==expected
+                assert metrics(empty,empty,{"temp":raw}).get("modem_temp")==expected
+            assert api.parse_modem_status({"temp":"78 °F"})["temp_source"]=="78 °F"
             driver=import_module("gateway_kaon.transport")
             https=import_module("gateway_kaon.https_ubus")
             import gzip

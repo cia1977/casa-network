@@ -5,6 +5,8 @@ class Element {
 }
 const ctx={HTMLElement:Element,customElements:{get(){},define(k,c){ctx.Panel=c}}};
 vm.runInNewContext(code,ctx);
+for(const [unit,value] of [['°F',25.6],['°C',78]])assert.equal(ctx.modemCelsius({state:'78',attributes:{unit_of_measurement:unit}}),value);
+assert(Number.isNaN(ctx.modemCelsius(undefined)));
 const time=(n,state)=>({last_changed:new Date(n).toISOString(),state});
 let x=ctx.timeline([time(100,'on'),time(300,'unavailable'),time(400,'off'),time(900,'on')],0,1000);
 assert.deepEqual([x.up,x.down,x.unknown],[300,500,200]);
