@@ -122,3 +122,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Portjelző fények és csomagforgalom](notes/v0.8.12.md) · Switch és Térkép.
 
 [Kapcsolatfigyelés](notes/v0.8.13.md) · Választható értesítés hálózati kiesésről.
+
+[Aktív portteszt és közös switchágak](notes/v0.8.14.md) · Kézi indítás, jóváhagyható párosítások és több eszköz egy porton.

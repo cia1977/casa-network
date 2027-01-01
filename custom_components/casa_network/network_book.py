@@ -43,6 +43,19 @@ def clean(payload):
                     out[key] = value.strip()
             else:
                 raise ValueError
+    branches=payload.get("branches",{})
+    if not isinstance(branches,dict) or len(branches)>24:
+        raise ValueError
+    seen=set(result["links"].values())
+    result["branches"]={}
+    for port, members in branches.items():
+        if result["links"].get(port) in (None,"router") or not isinstance(members,list) or not 1<=len(members)<=23:
+            raise ValueError
+        for mac in members:
+            if not valid_mac(mac) or mac in seen:
+                raise ValueError
+            seen.add(mac)
+        result["branches"][port]=list(members)
     if "router_model" in payload:
         model = payload["router_model"]
         if not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9 ._+-]{0,32}",model):
@@ -78,6 +91,8 @@ class Book:
     async def edit(self, revision, payload):
         async with self.lock:
             if revision != self.data["revision"]:
+                raise ValueError
+            if "branches" not in payload and self.data.get("branches"):
                 raise ValueError
             updated = {**self.data, **clean(payload), "router_checked":True, "revision":revision+1}
             await self.store.async_save(updated)

@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.13.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.14.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -238,6 +238,29 @@ with sync_playwright() as pw:
     assert page.locator('[data-device]').count()==18
     page.set_viewport_size(dict(width=390,height=850))
     assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=390
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel');
+      const rows=[1,2].map(n=>({name:'Door '+n,mac:'02:10:20:30:40:0'+n,ip:'192.168.10.'+n,link:'ethernet',online:true}));
+      p.inventory.devices.push(...rows);
+      p.inventory.nvr.doors=rows;
+      p.ports.clients.push(...rows);
+      p.ports.test={state:'done',remaining:2,results:rows.map(x=>({...x,port:10,reason:'match'}))};
+      p.ports.ports[9].speed=100;
+      p.links[24]='router';
+      p.tab=4;p.draw();
+    }""")
+    page.locator('[data-confirm-port="10"]').click(timeout=4000)
+    page.locator('[data-detach="10"]').first.wait_for(timeout=4000)
+    assert page.locator('[data-detach="10"]').count()==2
+    assert page.evaluate("document.querySelector('casa-network-panel').links[24]")== 'router'
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.tab=5;p.treeOpen=true;p.draw()}""")
+    page.locator('[data-fold="branch10"]').click(timeout=4000)
+    assert page.locator('details').filter(has=page.locator('[data-fold="branch10"]')).locator('.twig').count()==2
+    assert 'Hikvision PoE switch' in page.locator('[data-fold="branch10"]').inner_text()
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.tab=4;p.draw()}""")
+    page.locator('[data-detach="10"]').last.click(timeout=4000)
+    page.locator('[data-branch-add="10"]').select_option("02:10:20:30:40:02",timeout=4000)
+    assert page.locator('[data-detach="10"]').count()==2
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');
       window.viewerCalls=[];
       p.hass={user:{is_admin:false},panels:{},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},

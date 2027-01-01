@@ -1,0 +1,78 @@
+"""Simulated counters only. No connections to LAN hardware."""
+import asyncio
+from pathlib import Path
+from unittest.mock import AsyncMock
+from types import SimpleNamespace as NS
+import runpy
+
+root=Path(__file__).resolve().parents[1]/"custom_components/casa_network"
+lib=runpy.run_path(str(root/"port_test.py"))
+Book=runpy.run_path(str(root/"network_book.py"))["Book"]
+a,b,c,d,e=[f"02:00:00:00:00:0{i}" for i in range(1,6)]
+rows=[dict(mac=mac,ip=f"192.168.10.{i}") for i,mac in enumerate((a,b,c,d,e),1)]
+cfg=dict(links={"12":a,"24":"router"},labels={"24":"Synology Router"},profiles={})
+assert lib["targets"](rows+[dict(mac=d,ip='8.8.8.8')],cfg,{"192.168.10.5"})=={r["ip"]:r["mac"] for r in rows[1:4]}
+assert rows[1]["ip"] not in lib["targets"](rows+rows[1:2],cfg,set())
+
+def counters(hit):
+    packets=0
+    data=[]
+    for i,amount in enumerate((0,*lib["PATTERN"])):
+        packets+=amount
+        data.append((i*2,[dict(port=p,enabled=True,speed=100,tx=20+i+(packets if p in hit else 0),
+                             rx=40+i+(packets if p in hit else 0)) for p in (9,10,12,24)]))
+    return data
+match=lib["compare"]
+assert match(counters({9,12}),cfg["links"])==9
+assert match(counters({9,10,12}),cfg["links"]) is None
+assert match(counters({12}),cfg["links"]) is None
+samples=counters({9})
+samples[3][1][0]["rx"]=0
+assert match(samples,{}) is None
+samples=counters({9})
+samples[2][1][0]["speed"]=0
+assert match(samples,{}) is None
+
+async def main():
+    store=AsyncMock()
+    book=Book(store)
+    await book.edit(0,cfg)
+    obj=lib["PortTest"](NS(clients=lambda:rows[:3],settings={},lock=asyncio.Lock(),snapshot=dict(ports=counters({9})[0][1])),book,lambda:set(),None)
+    async def read(settings,measure):
+        return await measure(AsyncMock(side_effect=[x[1] for x in counters({9,12})]))
+    obj.read=read
+    class Clock:
+        value=10
+        async def sleep(self,seconds):
+            self.value+=seconds
+    clock=Clock()
+    g=obj.run.__globals__
+    g["monotonic"]=lambda:clock.value
+    g["asyncio"]=NS(sleep=clock.sleep,CancelledError=asyncio.CancelledError)
+    g["echo"]=AsyncMock(return_value=True)
+    hass=NS(async_create_background_task=lambda coro,name:asyncio.create_task(coro))
+    assert obj.start(hass)
+    assert not obj.start(hass)
+    await obj.job
+    assert obj.view()["state"]=="done"
+    assert [r["port"] for r in obj.view()["results"]]==[9,9]
+    assert [x.args[1] for x in g["echo"].call_args_list]==[7,13,7,13]
+    assert book.view()["links"]==cfg["links"]
+    grouped=dict(cfg,links={**cfg["links"],"9":b},branches={"9":[c]})
+    for invalid in ({"9":[a]},{"9":[b]},{"9":[c,c]},{"24":[c]},{"20":[d]}):
+        try: await book.edit(1,dict(grouped,branches=invalid))
+        except ValueError: pass
+        else: raise AssertionError
+    await book.edit(1,grouped)
+    assert not obj.view()["results"]
+    store.async_load.return_value=store.async_save.call_args.args[0]
+    restored=Book(store)
+    await restored.load()
+    assert restored.view()["branches"]=={"9":[c]}
+    assert restored.view()["links"]["12"]==a
+    try: await restored.edit(2,cfg)
+    except ValueError: pass
+    else: raise AssertionError
+    assert lib["targets"](rows[:3],restored.data,set())=={}
+asyncio.run(main())
+print("OK: dual pulse, noisy/ambiguous matches, excluded addresses, shared links and restoration")

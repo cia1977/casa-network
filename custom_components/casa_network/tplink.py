@@ -33,7 +33,7 @@ def parse_ports(page):
             for i,code in enumerate(links)]
 
 
-async def read_ports(settings):
+async def read_ports(settings, measure=None):
     try:
         addr = IPv4Address(settings["host"])
     except (ValueError,KeyError):
@@ -57,7 +57,7 @@ async def read_ports(settings):
                     raise SwitchError("tp_format")
             return body.decode("latin-1")
     try:
-        async with asyncio.timeout(15), aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as session:
+        async with asyncio.timeout(32 if measure else 15), aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as session:
             login = await request("logon.cgi",dict(username=settings["username"],password=settings["password"],logon="Login"))
             code = re.search(r"logonInfo\s*=\s*(?:new\s+Array\s*\(|\[)\s*([0-9]+)",login)
             if code and code[1]!="0":
@@ -65,7 +65,9 @@ async def read_ports(settings):
             info = await request("SystemInfoRpm.htm")
             if not re.search(r"\bTL-SG1024DE\b",info,re.I):
                 raise SwitchError("tp_format")
-            return parse_ports(await request("PortStatisticsRpm.htm"))
+            async def fetch():
+                return parse_ports(await request("PortStatisticsRpm.htm"))
+            return await measure(fetch) if measure else await fetch()
     except (TimeoutError,aiohttp.ClientError,OSError):
         raise SwitchError("tp_connection") from None
 

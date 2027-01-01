@@ -5,7 +5,8 @@ from datetime import timedelta
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
-from .tplink import Ports
+from .tplink import Ports, read_ports
+from .port_test import PortTest
 from .network_book import Book, LinkWatch
 from .identity import inventory_names
 from homeassistant.helpers.storage import Store
@@ -63,6 +64,7 @@ async def async_setup_entry(hass, entry):
     if DOMAIN not in hass.data:
         websocket_api.async_register_command(hass, ws_meter_ids)
         websocket_api.async_register_command(hass, ws_ports)
+        websocket_api.async_register_command(hass, ws_port_test)
         websocket_api.async_register_command(hass, ws_edit_book)
         websocket_api.async_register_command(hass, ws_inventory)
         await hass.http.async_register_static_paths([
@@ -167,6 +169,19 @@ async def async_setup_entry(hass, entry):
 
         ports = Ports(entry.data["tplink"], clients, poller.router.take_packets if poller else lambda: None)
         entry.runtime_data["tplink"] = ports
+        if poller:
+            def excluded():
+                skip={entry.data["tplink"]["host"],entry.data["srm"]["host"]}
+                addresses=set()
+                for device in poller.router.inventory or []:
+                    ip=device.get("ip")
+                    if not device.get("online"):
+                        continue
+                    if ip in addresses or device.get("link")!="ethernet":
+                        skip.add(ip)
+                    addresses.add(ip)
+                return skip
+            entry.runtime_data["port_test"] = PortTest(ports,book,excluded,read_ports)
         entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=60)))
         hass.async_create_task(ports.refresh())
     if poller and not entry.data.get("deco"):
@@ -251,6 +266,26 @@ def ws_inventory(hass, connection, msg):
     connection.send_result(msg["id"], {})
 
 
+@websocket_api.websocket_command({"type":"casa_network/port_test","entry_id":str,"action":str})
+@websocket_api.require_admin
+@callback
+def ws_port_test(hass,connection,msg):
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        runtime=getattr(entry,"runtime_data",None)
+        if entry.entry_id!=msg["entry_id"] or not isinstance(runtime,dict):
+            continue
+        test=runtime.get("port_test")
+        if not test:
+            break
+        if msg["action"]=="stop":
+            test.stop()
+        elif msg["action"]!="start" or not test.start(hass):
+            break
+        connection.send_result(msg["id"],test.view())
+        return
+    connection.send_error(msg["id"],"not_ready","No available test")
+
+
 @websocket_api.websocket_command({"type":"casa_network/ports"})
 @websocket_api.require_admin
 @callback
@@ -267,6 +302,7 @@ def ws_ports(hass,connection,msg):
             if reason == "ok" and not poller.router.packet_samples and entry.data["srm"]["interval"] > 60:
                 reason = "slow"
             connection.send_result(msg["id"], {**switch.snapshot,
+                "test":runtime["port_test"].view() if runtime.get("port_test") else None,
                 "deco": runtime["deco"].data if runtime.get("deco") else None,
                 "traffic": dict(state=switch.match.state, reason=reason, count=len(switch.match.samples),
                                 minimum=switch.match.minimum, window=switch.match.window,
@@ -288,6 +324,11 @@ async def async_unload_entry(hass, entry):
         return False
     frontend.async_remove_panel(hass, PATH)
     await dashboard.async_overview(hass,False)
+    if test := entry.runtime_data.pop("port_test",None):
+        if job := test.job:
+            import asyncio
+            test.stop()
+            await asyncio.gather(job, return_exceptions=True)
     if media := entry.runtime_data.pop("media", None):
         await media.close()
     if recorder := entry.runtime_data.pop("nvr",None):
