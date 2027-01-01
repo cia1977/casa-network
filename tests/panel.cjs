@@ -15,7 +15,7 @@ assert.equal(ctx.timeline([time(10,'off')],100,200).down,100);
  p.panel={config:{sources:{online:'binary_sensor.link',rx:'sensor.rx'}}};
  const states={'binary_sensor.link':{state:'on'},'sensor.rx':{state:'0',attributes:{unit_of_measurement:'<test>'}}};
  let requests=0;
- p.hass={states,callApi:async(method,url)=>{
+ p.hass={user:{is_admin:true},states,callApi:async(method,url)=>{
   requests++;assert.equal(method,'GET');assert.match(url,/^history\/period\//);
   return Object.entries(states).map(([entity_id,v])=>[{entity_id,...time(Date.now()-10000,v.state)}])
  }};
@@ -45,7 +45,7 @@ ports.h.states['binary_sensor.external']={state:'on'};
 assert.match(ports.metric('external'),/Engedélyezve/);
 const modemPanel = new ctx.Panel();
 modemPanel.isConnected=true;
-modemPanel.h={states:{}};
+modemPanel.h={user:{is_admin:true},states:{}};
 modemPanel.cfg={model:'KAON QuantumWide',sources:{}};
 modemPanel.tab=2;
 modemPanel.draw();
@@ -76,7 +76,7 @@ assert.doesNotMatch(modemPanel.shadowRoot.innerHTML,/href="\/casa-modem"/);
   {domain:'sensor',key:'us_power_max',entity_id:'sensor.max'},
   {domain:'sensor',key:'temperature',entity_id:'sensor.modem'}]};
  const entries=[entry];
- p.h={panels:{'casa-modem':{}},states:{
+ p.h={user:{is_admin:true},panels:{'casa-modem':{}},states:{
   'sensor.manual':{state:'33'},'sensor.renamed':{state:'6'},
   'sensor.modem':{state:'79',attributes:{unit_of_measurement:'°C'}}},
   callWS:async q=>{assert.equal(q.type,'casa_network/dashboard');return {entries}},

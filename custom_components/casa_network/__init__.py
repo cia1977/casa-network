@@ -54,6 +54,7 @@ async def async_setup_entry(hass, entry):
                 sources.pop(key, None)
     entry.runtime_data = {"sources": sources, "poller": poller, "modem": modem}
     if DOMAIN not in hass.data:
+        websocket_api.async_register_command(hass, ws_meter_ids)
         websocket_api.async_register_command(hass, ws_ports)
         websocket_api.async_register_command(hass, ws_inventory)
         await hass.http.async_register_static_paths([
@@ -63,7 +64,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="casa-network-panel",
         sidebar_title="Casa Network", sidebar_icon="mdi:lan",
-        module_url=f"{URL}?v={VERSION}", require_admin=True,
+        module_url=f"{URL}?v={VERSION}", require_admin=False,
         config={"cg": modem is not None, "model": "KAON CG3006" if modem else entry.data.get("kaon", {}).get("model"), "sources": sources, "direct": poller is not None, "version": VERSION},
     )
     try:
@@ -98,6 +99,34 @@ async def async_setup_entry(hass, entry):
         entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=120)))
         hass.async_create_task(ports.refresh())
     return True
+
+
+@websocket_api.websocket_command({"type": "casa_network/meter_ids"})
+@callback
+def ws_meter_ids(hass, connection, msg):
+    """Expose only readable sensor references. Values come from HA states."""
+    from .gateway.dashboard_data import describe_entity
+
+    keys = {"ds_power_min", "ds_power_max", "us_power_min", "us_power_max",
+            "snr_min", "ds_uncorrectable", "temperature", "uptime",
+            "downstream_channels", "upstream_channels"}
+    entries = []
+    registry = er.async_get(hass)
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if ("modem_model" not in entry.data or dashboard.entry_model(entry) != "kaon_cg3006"
+                or not getattr(entry, "runtime_data", None) or entry.options.get("factory_reset_pending")):
+            continue
+        items = []
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+            eid = entity.entity_id
+            if not eid.startswith("sensor.") or not connection.user.permissions.check_entity(eid, "read"):
+                continue
+            item = describe_entity(entity, entry, hass.states.get(eid))
+            if item and item["key"] in keys:
+                items.append({"domain": "sensor", "key": item["key"], "entity_id": eid})
+        if items:
+            entries.append({"model": "kaon_cg3006", "entities": items})
+    connection.send_result(msg["id"], {"entries": entries})
 
 
 @websocket_api.websocket_command({"type": "casa_network/inventory"})

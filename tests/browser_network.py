@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.2.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.3.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -18,7 +18,7 @@ with sync_playwright() as pw:
       const p=document.querySelector('casa-network-panel');
       const days=Array.from({length:30},(_,i)=>({date:'2026-12-'+String(i+1).padStart(2,'0'),avg:78.5,low:77,high:80,count:5}));
       p.panel={config:{sources:{}}};
-      p.hass={panels:{'casa-modem':{}},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},callApi:async()=>[],callWS:async q=>q.type==='casa_network/ports'?
+      p.hass={user:{is_admin:true},panels:{'casa-modem':{}},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},callApi:async()=>[],callWS:async q=>q.type==='casa_network/ports'?
         {traffic:{state:"ready",count:12,minimum:12},suggestions:[{port:12,reason:"traffic",mac:"02:11:22:33:44:66"},{port:2,mac:"02:11:22:33:44:55"}],clients:[{mac:"02:11:22:33:44:55",name:"Teszt <NAS>",ip:"192.168.1.20"},{mac:"02:11:22:33:44:66",name:"Printer",ip:"192.168.1.42"}],ports:Array.from({length:24},(_,i)=>({port:i+1,speed:i%2?1000:100,enabled:true,tx:1,rx:2,tx_bad:0,rx_bad:0})),time:new Date().toISOString(),events:[]}:
         {entries:[{entry_id:'m',title:'Tesztmodem',freshness:{status:'fresh'},model_name:'KAON',model:'kaon_cg3006',thermal:{limit:80,days},entities:[{domain:'sensor',key:'temperature',entity_id:'sensor.m'}]}]}};
     }""")
@@ -116,6 +116,18 @@ with sync_playwright() as pw:
     assert page.locator('[data-device]').count()==4
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.inventory.deco={error:'deco_pin'};p.draw()}""")
     assert 'tanúsítványa megváltozott' in page.locator('.topology').inner_text()
+    page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');
+      window.viewerCalls=[];
+      p.hass={user:{is_admin:false},panels:{},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},
+        callApi:async()=>[],callWS:async q=>{viewerCalls.push(q.type);return {entries:[{model:'kaon_cg3006',
+        entities:[{domain:'sensor',key:'temperature',entity_id:'sensor.m'}]}]}}};
+      p.cfg={sources:{},direct:true};await p.refresh();
+    }""")
+    assert page.locator('nav [data-tab]').count()==4
+    page.locator('nav [data-tab="2"]').click()
+    assert '78 °C' in page.locator('main').inner_text()
+    assert page.locator('a[href^="/config"],[data-band],[data-device],[data-port]').count()==0
+    assert set(page.evaluate("viewerCalls"))=={'casa_network/meter_ids'}
     assert not errors,errors
     browser.close()
     print("OK: 30 day chart, Switch, 24 ports, mobile and desktop")

@@ -102,3 +102,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [A Deco megjelenítése a térképen](notes/v0.8.1.md) · Egy Deco M4R és a kapcsolódó eszközkövetők.
 
 [Közvetlen Deco-kapcsolat beállítása](notes/v0.8.2.md) · Egyetlen Deco, helyi HTTPS, kétpercenként frissülő klienslista.
+
+[Oldalsáv és felhasználói jogosultságok](notes/v0.8.3.md) · Négy megtekinthető fül normál felhasználóknak.

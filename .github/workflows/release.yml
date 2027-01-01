@@ -2,7 +2,7 @@ name: Casa Network
 on:
   push:
     branches: [main]
-    paths: ['notes/v0.8.2.md']
+    paths: ['notes/v0.8.3.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,5 +40,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip -r Casa-Network-0.8.2.zip custom_components -x '*__pycache__*'
-          gh release view v0.8.2 >/dev/null 2>&1 || gh release create v0.8.2 Casa-Network-0.8.2.zip --target "$GITHUB_SHA" --title "Casa Network v0.8.2" --notes-file notes/v0.8.2.md
+          zip -r Casa-Network-0.8.3.zip custom_components -x '*__pycache__*'
+          gh release view v0.8.3 >/dev/null 2>&1 || gh release create v0.8.3 Casa-Network-0.8.3.zip --target "$GITHUB_SHA" --title "Casa Network v0.8.3" --notes-file notes/v0.8.3.md
