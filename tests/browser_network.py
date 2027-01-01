@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.8.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.9.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -67,6 +67,26 @@ with sync_playwright() as pw:
     page.locator('[data-tab="5"]').click()
     page.locator('[data-jump="12"]').wait_for(timeout=4000)
     assert page.locator('[data-device]:visible').count()==2
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel'), original=p.inventory, profiles=p.profiles;
+      try{
+        const ip='192.168.10.31',mac='02:00:00:aa:bb:01',d={online:true,name:'audiocast',link:'ethernet',mac,ip};
+        p.inventory={devices:[d],media:{[ip]:{name:'JBL Bar 5.1',source:'Google Cast',model:'Surround <img>',ip}}};
+        const render=()=>{
+          const el=document.createElement('div');el.innerHTML=p.mapView();
+          return el.querySelectorAll('[data-device]')
+        };
+        let rows=render();
+        if(rows.length!==1||rows[0].querySelector('b').textContent!=='JBL Bar 5.1'||!rows[0].textContent.includes('audiocast')||rows[0].querySelector('img'))throw Error('Cast merge');
+        p.profiles={[mac]:{name:'Saját név'}};
+        if(render()[0].querySelector('b').textContent!=='Saját név')throw Error('Manual priority');
+        p.inventory.devices=[];
+        rows=render();
+        if(rows.length!==1||!rows[0].textContent.includes('Zeroconf')||rows[0].querySelector('[data-profile]'))throw Error('Standalone mDNS');
+        p.inventory.devices=[d,{...d,mac:'02:00:00:aa:bb:02'}];
+        if([...render()].some(row=>row.textContent.includes('JBL')))throw Error('Ambiguous IP')
+      }finally{p.inventory=original;p.profiles=profiles}
+    }""")
     page.locator('[data-search]').fill('Laptop')
     assert page.locator('[data-device="off"]:visible').count()==1
     page.locator('[data-search]').fill('')

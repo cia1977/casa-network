@@ -80,6 +80,16 @@ async def async_setup_entry(hass, entry):
         frontend.async_remove_panel(hass, PATH)
         raise
     await dashboard.async_overview(hass,True)
+    from .media_discovery import Media
+    import logging
+    media = Media()
+    try:
+        await media.start(hass)
+    except Exception:
+        await media.close()
+        logging.getLogger(__name__).warning("Casa Network media discovery unavailable", exc_info=True)
+    else:
+        entry.runtime_data["media"] = media
     if entry.data.get("nvr"):
         from .nvr import Recorder
         from homeassistant.components import persistent_notification
@@ -199,6 +209,7 @@ def ws_inventory(hass, connection, msg):
         connection.send_result(msg["id"], {
             "deco": runtime["deco"].data if runtime.get("deco") else None,
             "nvr": decorate(hass,runtime["nvr"],devices) if runtime.get("nvr") else None,
+            "media": runtime["media"].view() if runtime.get("media") else {},
             "devices": devices, "direct": bool(poller), "book": runtime["book"].view(), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,
         })
@@ -228,6 +239,7 @@ def ws_ports(hass,connection,msg):
                                 details={d["mac"]: switch.match.details.get(d["mac"])
                                          for d in clients or []}),
                 "suggestions": switch.match.combine(links, clients, now),
+                "media": runtime["media"].view() if runtime.get("media") else {},
                 "clients": clients, "book": runtime["book"].view(), "switch_id": entry.entry_id})
             return
     connection.send_result(msg["id"],{})
@@ -240,6 +252,8 @@ async def async_unload_entry(hass, entry):
         return False
     frontend.async_remove_panel(hass, PATH)
     await dashboard.async_overview(hass,False)
+    if media := entry.runtime_data.pop("media", None):
+        await media.close()
     if recorder := entry.runtime_data.pop("nvr",None):
         recorder.stopped=True
     if monitor := entry.runtime_data.get("deco"):

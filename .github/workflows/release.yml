@@ -2,7 +2,7 @@ name: Casa Network
 on:
   push:
     branches: [main]
-    paths: ['notes/v0.8.8.md']
+    paths: ['notes/v0.8.9.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,7 @@ jobs:
           python3 -m pip install "tplink-deco-api==2.2.0"
           python3 tests/deco.py
           python3 tests/nvr.py
+          python3 tests/media.py
           python3 tests/book.py
           python3 tests/direct.py
           python3 tests/check.py
@@ -42,5 +43,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip -r Casa-Network-0.8.8.zip custom_components -x '*__pycache__*'
-          gh release view v0.8.8 >/dev/null 2>&1 || gh release create v0.8.8 Casa-Network-0.8.8.zip --target "$GITHUB_SHA" --title "Casa Network v0.8.8" --notes-file notes/v0.8.8.md
+          zip -r Casa-Network-0.8.9.zip custom_components -x '*__pycache__*'
+          gh release view v0.8.9 >/dev/null 2>&1 || gh release create v0.8.9 Casa-Network-0.8.9.zip --target "$GITHUB_SHA" --title "Casa Network v0.8.9" --notes-file notes/v0.8.9.md
