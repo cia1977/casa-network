@@ -106,3 +106,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Oldalsáv és felhasználói jogosultságok](notes/v0.8.3.md) · Négy megtekinthető fül normál felhasználóknak.
 
 [Hálózati faábra és közös portpárosítások](notes/v0.8.4.md) · Egyperces switch- és Deco-lekérdezés, eszköznevek és Wi-Fi-váltások.
+
+[Kompakt térkép](notes/v0.8.5.md) · Portrács, lenyitható klienscsoportok és rövidített eszközlista.

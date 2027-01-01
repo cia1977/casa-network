@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.4.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.5.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -66,7 +66,13 @@ with sync_playwright() as pw:
     }""")
     page.locator('[data-tab="5"]').click()
     page.locator('[data-jump="12"]').wait_for(timeout=4000)
-    assert page.locator('[data-device]:visible').count()==3
+    assert page.locator('[data-device]:visible').count()==2
+    page.locator('[data-search]').fill('Laptop')
+    assert page.locator('[data-device="off"]:visible').count()==1
+    page.locator('[data-search]').fill('')
+    page.locator('.filters [data-group="off"]').click()
+    assert page.locator('[data-device]:visible').count()==1
+    page.locator('.filters [data-group=""]').click()
     assert page.locator('.directory img').count()==0
     page.locator('[data-search]').fill('example')
     assert page.locator('[data-device]:visible').count()==1
@@ -129,7 +135,10 @@ with sync_playwright() as pw:
     page.locator('[data-tree]').click()
     assert page.locator('[data-socket]').count()==24
     assert 'Printer' in page.locator('[data-socket="12"]').inner_text()
+    assert not page.locator('.leaves').first.is_visible()
+    page.locator('[data-fold="deco"]').click()
     page.locator('[data-seen]').click()
+    assert page.locator('.leaves').first.is_visible()
     page.locator('.filters [data-group=""]').click()
     page.locator('[data-profile="02:11:22:33:44:99"]').click(timeout=4000)
     page.locator('dialog input').fill('Nappali <img>')
@@ -140,6 +149,20 @@ with sync_playwright() as pw:
     for width in [390,768,1440]:
         page.set_viewport_size(dict(width=width,height=850))
         assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width
+    page.set_viewport_size(dict(width=2200,height=1000))
+    assert page.locator('main').bounding_box()['width']>2000
+    assert page.locator('[data-socket]').evaluate_all('(xs)=>new Set(xs.map(x=>x.offsetTop)).size')==2
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
+      p.inventory.switch.ports[0].speed=0;
+      for(let i=10;i<24;i++)p.inventory.devices.push({online:true,mac:'02:99:88:77:66:'+i,link:'wifi',name:'Test '+i});
+      p.draw()
+    }""")
+    assert page.locator('[data-socket="1"]').inner_text().strip()=='1'
+    assert page.locator('[data-device]:visible').count()==10
+    page.locator('[data-more]').click()
+    assert page.locator('[data-device]:visible').count()==17
+    page.locator('[data-more]').click()
+    assert page.locator('[data-device]:visible').count()==10
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');
       window.viewerCalls=[];
       p.hass={user:{is_admin:false},panels:{},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},
