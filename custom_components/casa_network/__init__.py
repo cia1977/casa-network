@@ -5,6 +5,7 @@ from datetime import timedelta
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
+from .health import Health
 from .tplink import Ports, SwitchError
 from .port_test import PortTest
 from .network_book import Book, LinkWatch
@@ -66,7 +67,21 @@ async def async_setup_entry(hass, entry):
         ports.history.store = Store(hass,1,f"casa_network.traffic_{entry.entry_id}",private=True)
         await ports.history.load()
         entry.runtime_data["tplink"] = ports
+    from homeassistant.components import persistent_notification
+    uid_health=f"casa_health_{entry.entry_id}"
+    def notify_health(messages):
+        if messages:
+            persistent_notification.async_create(hass,"\n\n".join(messages),
+                title="Casa Network · Diagnosztika",notification_id=uid_health)
+        else:
+            persistent_notification.async_dismiss(hass,uid_health)
+    health=Health(entry.data,Store(hass,1,f"casa_network.health_{entry.entry_id}",private=True),notify_health)
+    await health.load()
+    entry.runtime_data["health"]=health
+    if not health.opts.get("alerts"):
+        notify_health([])
     if DOMAIN not in hass.data:
+        websocket_api.async_register_command(hass, ws_health)
         websocket_api.async_register_command(hass, ws_meter_ids)
         websocket_api.async_register_command(hass, ws_ports)
         websocket_api.async_register_command(hass, ws_switch_restart)
@@ -137,7 +152,7 @@ async def async_setup_entry(hass, entry):
         def observe_links():
             monitor = entry.runtime_data.get("deco")
             rows = poller.router.inventory if poller.last_update_success and not poller.failure else None
-            watch.observe(book.data["profiles"],rows,monitor.data if monitor else None)
+            watch.observe(book.data["profiles"],rows,monitor.data if monitor else None,health.blocked)
         entry.async_on_unload(poller.async_add_listener(observe_links))
         watch.sync(book.data["profiles"])
         @callback
@@ -211,7 +226,23 @@ async def async_setup_entry(hass, entry):
     if poller and not entry.data.get("deco"):
         entry.async_on_unload(async_track_time_interval(hass, sample_map, timedelta(seconds=60)))
         hass.async_create_task(sample_map())
+    async def observe_health(_now=None):
+        await health.refresh(entry.runtime_data)
+    entry.async_on_unload(async_track_time_interval(hass, observe_health, timedelta(seconds=60)))
+    hass.async_create_task(observe_health())
     return True
+
+
+@websocket_api.websocket_command({"type":"casa_network/health"})
+@websocket_api.require_admin
+@callback
+def ws_health(hass,connection,msg):
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        runtime=getattr(entry,"runtime_data",None)
+        if isinstance(runtime,dict) and runtime.get("health"):
+            connection.send_result(msg["id"], runtime["health"].view())
+            return
+    connection.send_result(msg["id"],{})
 
 
 @websocket_api.websocket_command({"type":"casa_network/map_save", "entry_id":str, "revision":int, "payload":dict})
@@ -352,6 +383,7 @@ def ws_ports(hass,connection,msg):
             if reason == "ok" and not poller.router.packet_samples and entry.data["srm"]["interval"] > 60:
                 reason = "slow"
             connection.send_result(msg["id"], {**switch.snapshot,
+                "port_stats":runtime["health"].state["ports"],
                 "history":switch.history.report(time()),
                 "switch_host":switch.settings["host"],
                 "test":runtime["port_test"].view() if runtime.get("port_test") else None,
@@ -376,6 +408,8 @@ async def async_unload_entry(hass, entry):
         return False
     frontend.async_remove_panel(hass, PATH)
     await dashboard.async_overview(hass,False)
+    if health := entry.runtime_data.get("health"):
+        await health.close()
     if test := entry.runtime_data.pop("port_test",None):
         if job := test.job:
             import asyncio
@@ -400,6 +434,7 @@ async def async_remove_entry(hass, entry):
     if "modem_model" in entry.data:
         await gateway.async_remove_entry(hass, entry)
     else:
+        await Store(hass, 1, f"casa_network.health_{entry.entry_id}", private=True).async_remove()
         await Store(hass, 1, f"casa_network.map_{entry.entry_id}", private=True).async_remove()
         await Store(hass, 1, f"casa_network.port_tests_{entry.entry_id}", private=True).async_remove()
         await Store(hass, 1, f"casa_network.traffic_{entry.entry_id}", private=True).async_remove()

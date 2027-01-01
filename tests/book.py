@@ -44,7 +44,7 @@ import ast
 root=Path(__file__).resolve().parents[1]/"custom_components/casa_network"
 module=ast.parse((root/"__init__.py").read_text())
 intervals=[ast.unparse(c) for c in ast.walk(module) if isinstance(c,ast.Call) and ast.unparse(c.func)=="async_track_time_interval"]
-assert len(intervals)==4 and any("recorder.refresh" in v for v in intervals) and all("seconds=60" in value for value in intervals)
+assert len(intervals)==5 and any("observe_health" in v for v in intervals) and any("recorder.refresh" in v for v in intervals) and all("seconds=60" in value for value in intervals)
 
 async def uplink():
     store=AsyncMock()

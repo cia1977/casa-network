@@ -33,7 +33,7 @@ if sys.version_info >= (3,14):
     async def test():
         hass=Obj(async_add_executor_job=execute)
         monitor=api["Deco"](dict(host=host,password="sample",pin="1"*64))
-        with patch.object(DecoClient,"login") as login, patch.object(DecoClient,"get_device_list",return_value=nodes), patch.object(DecoClient,"get_client_list",return_value=rows) as get:
+        with patch.object(DecoClient,"request",return_value={}), patch.object(DecoClient,"login") as login, patch.object(DecoClient,"get_device_list",return_value=nodes), patch.object(DecoClient,"get_client_list",return_value=rows) as get:
             await monitor.refresh(hass)
             await monitor.refresh(hass)
             assert monitor.data==snap
@@ -54,3 +54,5 @@ data=api["snapshot"](host,nodes,rows)
 item=next(iter(data["members"].values()))
 assert item["up_speed"]==8 and item["down_speed"]==0 and item["interface"]=="guest"
 assert "private" not in str(data)
+flags=api["wireless_flags"]({"band2_4":{"host":{"enable":True,"password":"secret"},"guest":{"enable":False}},"band5_1":{"host":{}}})
+assert flags=={"Fő · 2,4 GHz":True,"Vendég · 2,4 GHz":False}

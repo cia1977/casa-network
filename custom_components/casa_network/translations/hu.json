@@ -349,7 +349,8 @@
           "remove_deco": "Deco leválasztása",
           "nvr": "Hikvision NVR · ISAPI",
           "remove_nvr": "NVR leválasztása",
-          "nvr_monitor": "NVR · Kamerák és értesítések"
+          "nvr_monitor": "NVR · Kamerák és értesítések",
+          "health": "Diagnosztika"
         }
       },
       "kaon_pinned": {
@@ -457,6 +458,21 @@
           "cam7": "7. csatorna élőképe",
           "watch8": "8. csatorna figyelése",
           "cam8": "8. csatorna élőképe"
+        }
+      },
+      "health": {
+        "title": "Diagnosztika",
+        "description": "Percenkénti ellenőrzés. A címek opcionálisak. Üresen a két kaputelefon és a CG3006 mentett címét használjuk, ha van. A NAS és a Hue esetén csak TCP-kapcsolatot vizsgálunk. A többi helyi mérés pinget használ.",
+        "data": {
+          "enabled": "Helyi mérések és router ping",
+          "public": "Külső ping engedélyezése (Cloudflare és Google)",
+          "alerts": "Összevont értesítés három hibás mérés után",
+          "nas": "NAS · IPv4 · TCP 5001",
+          "hue": "Hue Bridge · IPv4 · TCP 443",
+          "alarm": "DSC · IPv4",
+          "modem": "Modem · IPv4",
+          "door1": "Kaputelefon 1 · IPv4",
+          "door2": "Kaputelefon 2 · IPv4"
         }
       }
     },

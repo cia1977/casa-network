@@ -160,10 +160,16 @@ class LinkWatch:
         for mac in enabled:
             self.states.setdefault(mac, {"online":None,"count":0})
 
-    def observe(self, profiles, rows, deco):
+    def observe(self, profiles, rows, deco, blocked=()):
         self.sync(profiles)
         by_mac = {d["mac"]:d for d in rows or []}
         for mac, previous in self.states.items():
+            if mac in blocked:
+                if mac in self.alerts:
+                    self.alerts.remove(mac)
+                    self.notify(mac,None)
+                previous["count"]=0
+                continue
             row = by_mac.get(mac,{})
             online = row.get("online")
             if deco and mac in deco.get("members",{}):

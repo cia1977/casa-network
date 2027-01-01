@@ -41,7 +41,7 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_overview_settings(self, user_input=None):
         entry = self._get_reconfigure_entry()
         if user_input is None:
-            choices = ["direct","tplink","nvr"]
+            choices = ["direct","tplink","nvr","health"]
             if "nvr" in entry.data:
                 choices.extend(["nvr_monitor","remove_nvr"])
             if "srm" in entry.data or "deco" in entry.data:
@@ -213,6 +213,26 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
         data=dict(entry.data)
         data.pop("deco",None)
         return self.async_update_reload_and_abort(entry,data=data)
+
+    async def async_step_health(self,user_input=None):
+        from .health import private,LOCAL
+        entry=self._get_reconfigure_entry()
+        saved=entry.data.get("health",{})
+        errors={}
+        if user_input is not None:
+            cfg={k:user_input.get(k,False) for k in ("enabled","public","alerts")}
+            for key in LOCAL:
+                value=user_input.get(key,"").strip()
+                if value and not private(value):
+                    errors[key]="tp_host"
+                elif value:
+                    cfg[key]=value
+            if not errors:
+                return self.async_update_reload_and_abort(entry,data_updates={"health":cfg})
+            saved=user_input
+        schema={vol.Required(k,default=saved.get(k,False)):bool for k in ("enabled","public","alerts")}
+        schema.update({vol.Optional(k,default=saved.get(k,"")):str for k in LOCAL})
+        return self.async_show_form(step_id="health",errors=errors,data_schema=vol.Schema(schema))
 
     async def async_step_tplink(self,user_input=None):
         from .tplink import read_ports, SwitchError

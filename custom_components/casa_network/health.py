@@ -1,0 +1,271 @@
+"""Minute observations. Only configured hosts, no discovery or service credentials."""
+import asyncio
+from ipaddress import IPv4Address, IPv4Network
+from time import time
+
+LAN = tuple(map(IPv4Network, ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
+PUBLIC = {"Cloudflare":"1.1.1.1","Google":"8.8.8.8"}
+LOCAL = {"nas":("Synology NAS",5001),"hue":("Hue Bridge",443),"alarm":("DSC",None),
+         "door1":("Kaputelefon 1",None),"door2":("Kaputelefon 2",None),"modem":("Modem",None)}
+
+
+def private(host):
+    try:
+        addr = IPv4Address(host)
+        return str(addr) if any(addr in net and addr not in (net.network_address,net.broadcast_address)
+                                for net in LAN) else None
+    except ValueError:
+        return None
+
+
+async def check(host, port=None):
+    if port:
+        try:
+            async with asyncio.timeout(3):
+                _,writer = await asyncio.open_connection(host,port)
+                writer.close()
+                await writer.wait_closed()
+            return {"ok":True,"tcp":port}
+        except OSError:
+            return {"ok":False,"tcp":port}
+    try:
+        from icmplib import async_ping
+        async with asyncio.timeout(6):
+            reply=await async_ping(host,count=3,interval=.25,timeout=1,privileged=False)
+        return {"ok":reply.is_alive,"loss":round(reply.packet_loss*100,2),
+                "ms":reply.avg_rtt if reply.is_alive else None,
+                "jitter":reply.jitter if reply.packets_received>1 else None}
+    except Exception:
+        return {"ok":None}
+
+
+def targets(data):
+    opts=data.get("health",{})
+    out={}
+    if opts.get("enabled"):
+        for key,(title,port) in LOCAL.items():
+            value=opts.get(key)
+            if not value and key.startswith("door"):
+                doors=data.get("nvr",{}).get("doors") or []
+                value=(doors+["",""])[int(key[-1])-1]
+            if key=="modem" and not value:
+                value=(data.get("cg3006") or data.get("kaon") or {}).get("host")
+            if ip:=private(value):
+                out[title]=(ip,port)
+        if ip:=private(data.get("srm",{}).get("host")):
+            out["Router"]=(ip,None)
+    if opts.get("public"):
+        out.update({name:(ip,None) for name,ip in PUBLIC.items()})
+    return out
+
+
+class Health:
+    def __init__(self,data,store,alert):
+        self.opts=data.get("health",{})
+        self.targets=targets(data)
+        self.switch_host=data.get("tplink",{}).get("host")
+        self.store,self.alert=store,alert
+        self.lock=asyncio.Lock()
+        self.stopped=False
+        self.state={"hours":{},"outages":[],"clients":{},"ports":{}}
+        self.current={}
+        self.last=0
+        self.blocked=set()
+        self.pending={}
+        self.last_members=set()
+
+    async def load(self):
+        saved=await self.store.async_load()
+        if saved:
+            self.state=saved
+        if self.state.get("router")!=self.targets.get("Router",(None,None))[0]:
+            for hour in self.state["hours"].values():
+                hour.pop("Router",None)
+        switch=self.switch_host
+        if self.state.get("switch")!=switch:
+            self.state["ports"]={}
+        self.state["switch"]=switch
+        self.state["router"]=self.targets.get("Router",(None,None))[0]
+
+    async def close(self):
+        self.stopped=True
+        async with self.lock:
+            await self.store.async_save(self.state)
+
+    async def refresh(self,runtime):
+        if self.lock.locked() or self.stopped:
+            return
+        async with self.lock:
+            test=runtime.get("port_test")
+            if test and test.job:
+                return
+            results=await asyncio.gather(*(check(*target) for target in self.targets.values()),return_exceptions=True)
+            if self.stopped:
+                return
+            rows={key:dict(result if isinstance(result,dict) else {"ok":None},ip=self.targets[key][0])
+                  for key,result in zip(self.targets,results)}
+            self.observe(runtime,rows,int(time()))
+            if getattr(self,"saved",None)!=self.last//300:
+                self.store.async_delay_save(lambda:self.state,10)
+                self.saved=self.last//300
+
+    def observe(self,runtime,rows,now):
+        fresh=0<now-self.last<=100
+        if not fresh:
+            self.pending.clear()
+        self.last=now
+        poll=runtime.get("poller")
+        valid=poll and poll.last_update_success and not poll.failure
+        devices=poll.router.inventory if valid else None
+        book=runtime["book"].data
+        unit=runtime.get("deco")
+        deco=unit.data if unit else {}
+        switch=runtime.get("tplink")
+        snap=switch.snapshot if switch else {}
+        recorder=runtime.get("nvr")
+        for title,status in (("Deco",deco),("Hikvision NVR",recorder.data if recorder else {}),("TP-Link",snap)):
+            if status:
+                rows[title]={"ok":None if status.get("error")=="waiting" else not status.get("error"),"api":True}
+        if poll:
+            rows["Synology SRM"]={"ok":bool(valid),"api":True}
+        rows["Home Assistant"]={"ok":True,"internal":True}
+        issues={}
+        blocked=set()
+        if snap.get("error") in ("tp_busy","tp_restart"):
+            rows["TP-Link"]["ok"]=None
+        if snap.get("system",{}).get("mac"):
+            mac=snap["system"]["mac"]
+            if self.state.get("switch_mac",mac)!=mac:
+                self.state["ports"]={}
+            self.state["switch_mac"]=mac
+        ports=self.state["ports"]
+        if not snap.get("error") and snap.get("time"):
+            for p in snap.get("ports",[]):
+                key=str(p["port"])
+                if p.get("speed") is None:
+                    continue
+                up=bool(p["speed"])
+                item=ports.setdefault(key,{"drops":0})
+                if item.get("sample")!=snap["time"]:
+                    if up and item.get("up") is False:
+                        item["connected"]=now
+                    if not up and item.get("up") is True:
+                        item["drops"]+=1
+                    item.update(up=up,sample=snap["time"])
+                if not up:
+                    members=[book.get("links",{}).get(key),*book.get("branches",{}).get(key,[])]
+                    members=[m for m in members if m]
+                    if len(members)>1 or "router" in members or (deco.get("mac") and deco["mac"] in members):
+                        if item.get("connected") or item["drops"] or self.opts.get("alerts"):
+                            issues["port"+key]=f'{key}. port · megszakadt a közös kapcsolat. Ellenőrizd a kábelt és a csatlakozó eszközt.'
+                            blocked.update(members)
+        if deco.get("mac") and deco.get("members"):
+            self.last_members=set(deco["members"])
+        if deco.get("mac"):
+            if deco["mac"] in blocked:
+                blocked.update(self.last_members)
+        if rows.get("Deco",{}).get("ok") is False:
+            blocked.update(self.last_members)
+            if not any(k.startswith("port") for k in issues):
+                issues["deco"]="A Deco lekérdezése sikertelen. Ellenőrizd a kapcsolatot és a bejelentkezést."
+        if recorder and rows["Hikvision NVR"].get("ok") is False:
+            issues["Hikvision NVR"]="A rögzítő nem ad adatot. A kamerák állapota nem állapítható meg. Ellenőrizd az NVR kapcsolatát és a hozzáférést."
+        if self.opts.get("alerts"):
+            for device in devices or []:
+                for label,row in rows.items():
+                    if row.get("ip") and row["ip"]==device.get("ip") and row.get("ok") is False:
+                        if device.get("mac") in blocked:
+                            row["grouped"]=True
+                        blocked.add(device.get("mac"))
+        self.blocked=blocked if self.opts.get("alerts") else set()
+        self.clients(devices,deco,now,fresh)
+        self.record(rows,now,fresh)
+        if rows.get("Internet",{}).get("ok") is False:
+            router=rows.get("Router",{}).get("ok")
+            issues["internet"]=("A router sem válaszol. Ellenőrizd a helyi kapcsolatot." if router is False else
+                "A router válaszol, de egyik külső cím sem. Ellenőrizd a modemet és a szolgáltatást." if router else
+                "Egyik külső cím sem válaszol. Az ICMP-szűrés is okozhatja.")
+        elif rows.get("Router",{}).get("ok") is False:
+            issues["router"]="A router nem válaszol a pingre."
+        for label,row in rows.items():
+            if row.get("grouped") or label in PUBLIC or label in ("Internet","Router","Deco","Hikvision NVR") or row["ok"] is not False:
+                continue
+            if label.startswith("Kaputelefon") and all(rows.get(f"Kaputelefon {i}",{}).get("ok") is False for i in (1,2)):
+                issues["doors"]="Mindkét kaputelefon elérhetetlen. Ellenőrizd a közös PoE switchet és a kábelét."
+                continue
+            suffix="API-hiba" if row.get("api") else "a TCP-kapcsolat sikertelen" if row.get("tcp") else "nincs pingválasz"
+            issues[label]=label+" · "+suffix
+        self.pending={k:self.pending.get(k,0)+1 for k in issues}
+        active=[msg for k,msg in issues.items() if self.pending[k]>=3]
+        if self.opts.get("alerts") and (active!=self.current.get("active") or not fresh):
+            self.alert(active)
+        self.current=dict(rows=rows,time=now,active=active,issues=list(issues.values()),
+                          wifi=deco.get("wifi",{}),signals=deco.get("signals",{}))
+
+    def clients(self,devices,deco,now,fresh):
+        clients=self.state["clients"]
+        if not devices or deco.get("error"):
+            return
+        seen={d["mac"]:(d.get("name"),"Synology" if d.get("link")=="wifi" else "LAN",d.get("online")) for d in devices}
+        for mac,d in deco.get("members",{}).items():
+            seen[mac]=(d.get("name"),"Deco" if d.get("band","").startswith("Wi-Fi") else "LAN",True)
+        for mac,(name,node,up) in seen.items():
+            old=clients.get(mac,{})
+            if up is None or (not old and (node=="LAN" or not up)):
+                continue
+            valid=fresh and 0<now-old.get("sample",0)<=100
+            if old and node=="LAN" and up:
+                clients.pop(mac,None)
+                continue
+            old.update(name=str(name or old.get("name") or mac)[:64],sample=now)
+            if not up:
+                if valid and old.get("up"):
+                    old.setdefault("drops",[]).append(now)
+                old["up"]=False
+            else:
+                if valid and old.get("up") and node!=old["node"] and "LAN" not in (node,old["node"]):
+                    old.setdefault("moves",[]).append(now)
+                if not valid or not old.get("up") or node!=old.get("node"):
+                    old["since"]=now
+                old.update(up=True,node=node)
+            for k in ("moves","drops"):
+                old[k]=[t for t in old.get(k,[]) if t>now-86400][-100:]
+            clients[mac]=old
+        self.state["clients"]=dict(sorted(((k,v) for k,v in clients.items() if v["sample"]>now-86400),
+                                         key=lambda x:x[1]["sample"])[-512:])
+
+    def record(self,rows,now,fresh):
+        hours=self.state["hours"]
+        hour=now//3600
+        self.state["hours"]={k:v for k,v in hours.items() if hour-720<int(k)<=hour}
+        replies=[rows.get(k,{}).get("ok") for k in PUBLIC]
+        internet=True if any(replies) else False if replies==[False,False] else None
+        outages=self.state["outages"]
+        if outages and "end" not in outages[0] and (not fresh or internet is None):
+            outages[0]["end"]=None
+        if internet is not None:
+            rows["Internet"]={"ok":internet}
+            if not internet and (not outages or "end" in outages[0]):
+                outages.insert(0,{"start":now})
+                del outages[100:]
+            if internet and outages and "end" not in outages[0]:
+                outages[0]["end"]=now
+        for key in (*PUBLIC,"Router","Internet"):
+            row=rows.get(key)
+            if not row or row.get("ok") is None:
+                continue
+            bucket=self.state["hours"].setdefault(str(hour),{}).setdefault(key,[0]*8)
+            bucket[0]+=1
+            bucket[1]+=int(row["ok"])
+            for i,attr in enumerate(("ms","jitter","loss")):
+                if row.get(attr) is not None:
+                    bucket[2+i*2]+=row[attr]
+                    bucket[3+i*2]+=1
+
+    def view(self):
+        now=int(time())
+        return {**self.current,"enabled":bool(self.opts.get("enabled")),"public":bool(self.opts.get("public")),
+                "alerts":bool(self.opts.get("alerts")),"hours":self.state["hours"],"outages":self.state["outages"],
+                "clients":[dict(mac=m,name=v["name"],node=v.get("node"),since=v.get("since") if v.get("up") and now-v["sample"]<100 else None,
+                                drops=sum(t>now-86400 for t in v["drops"]),moves=sum(t>now-86400 for t in v["moves"]))
+                           for m,v in self.state["clients"].items() if now-v["sample"]<86400]}

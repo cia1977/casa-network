@@ -117,7 +117,29 @@ def snapshot(host, nodes, rows):
         interface = getattr(c,"interface","")
         if interface in ("main","guest","iot"):
             item["interface"] = interface
-    return dict(mac=mac(unit.mac), ip=host, model=unit.device_model[:40], members=members)
+    result=dict(mac=mac(unit.mac), ip=host, model=unit.device_model[:40], members=members)
+    signal=getattr(unit,"signal_level",None)
+    for attr,label in (("band2_4","2,4 GHz"),("band5","5 GHz")):
+        level=str(getattr(signal,attr,""))
+        if level in ("1","2","3","4","5"):
+            result.setdefault("signals",{})[label]=int(level)
+    return result
+
+
+def wireless_flags(raw):
+    # The SDK defaults missing booleans to False. Only trust explicit flags.
+    flags={}
+    if not isinstance(raw,dict):
+        return flags
+    for band,label in (("band2_4","2,4 GHz"),("band5_1","5 GHz"),("band5_2","5 GHz II")):
+        data=raw.get(band)
+        if not isinstance(data,dict):
+            continue
+        for key,name in (("host","Fő"),("guest","Vendég")):
+            item=data.get(key)
+            if isinstance(item,dict) and str(item.get("enable")).lower() in ("true","false","1","0","on","off"):
+                flags[name+" · "+label]=str(item["enable"]).lower() in ("1","true","on")
+    return flags
 
 
 class Deco:
@@ -128,6 +150,8 @@ class Deco:
         self.data = {"error":"waiting"}
         self.stopped = False
         self.last = 0
+        self.next_wifi = 0
+        self.flags = {}
 
     def read(self):
         try:
@@ -145,7 +169,20 @@ class Deco:
             nodes = self.client.get_device_list()
             if len(nodes)!=1:
                 raise DecoFailure("deco_model")
-            return snapshot(host,nodes,self.client.get_client_list())
+            result=snapshot(host,nodes,self.client.get_client_list())
+            if monotonic()>=self.next_wifi:
+                self.next_wifi=monotonic()+300
+                try:
+                    self.flags=wireless_flags(self.client.request("admin/wireless","wlan",{"operation":"read"}))
+                except DecoFailure as err:
+                    if str(err)=="deco_pin":
+                        raise
+                    self.flags={}
+                except Exception:
+                    self.flags={}
+            if self.flags:
+                result["wifi"]=self.flags
+            return result
         except DecoFailure:
             raise
         except AuthenticationError:

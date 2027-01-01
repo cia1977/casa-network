@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.9.0.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.10.0.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -43,7 +43,7 @@ with sync_playwright() as pw:
     page.emulate_media(reduced_motion="reduce")
     assert led.evaluate("el=>getComputedStyle(el).animationName")=="none"
     page.emulate_media(reduced_motion="no-preference")
-    assert page.locator("nav button").all_text_contents()==["Áttekintés","Router","Switch","Térkép","Kábelmodem","Rendszer"]
+    assert page.locator("nav button").all_text_contents()==["Áttekintés","Router","Switch","Térkép","Kábelmodem","Diagnosztika","Rendszer"]
     page.locator('[data-assignment="24"]').select_option("router")
     assert '10.0.0.1' in page.locator('[data-port="24"]').inner_text()
     assert 'RT6600ax' in page.locator('[data-port="24"]').inner_text()
@@ -325,6 +325,24 @@ with sync_playwright() as pw:
     page.once("dialog",lambda dialog:dialog.dismiss())
     page.locator('[data-restart-switch]').click(timeout=3000)
     assert not page.evaluate("document.querySelector('casa-network-panel').restartBusy || false")
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel'), ws=p.h.callWS;
+      p.h.callWS=async q=>q.type==='casa_network/health'?{
+        time:Date.now()/1000,enabled:true,public:true,alerts:true,
+        rows:{Router:{ok:true,ms:1,jitter:0,loss:0,ip:'192.168.1.1'}},
+        hours:{[Math.floor(Date.now()/3600000)]:{Internet:[3,2,0,0,0,0,0,0],Router:[3,3,3,3,0,3,0,3]}},
+        clients:[{name:'Phone <img>',drops:3,moves:1,node:'Deco'}],wifi:{'Vendég':false},
+        outages:[{start:100,end:160}]}:ws(q)}""")
+    page.locator('[data-tab="6"]').click(timeout=3000)
+    page.locator('[data-quality="168"]').wait_for(timeout=3000)
+    assert page.locator('.health-grid [data-copy]').count()==1
+    assert page.locator('.quality-grid .barpair').count()==48
+    assert page.locator('.match-info img').count()==0
+    assert '66,67%' in page.locator('.quality-grid').inner_text()
+    for width,span,n in [(390,168,14),(1440,720,60)]:
+        page.set_viewport_size(dict(width=width,height=850))
+        page.locator(f'[data-quality="{span}"]').click(timeout=3000)
+        assert page.locator('.quality-grid .barpair').count()==n
+        assert page.locator('main').first.evaluate("el=>el.scrollWidth")<=width
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');
       window.viewerCalls=[];
       p.hass={user:{is_admin:false},panels:{},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},

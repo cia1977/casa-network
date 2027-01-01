@@ -349,7 +349,8 @@
           "remove_deco": "Disconnect Deco",
           "nvr": "Hikvision NVR · ISAPI",
           "remove_nvr": "Disconnect NVR",
-          "nvr_monitor": "NVR · Cameras and alerts"
+          "nvr_monitor": "NVR · Cameras and alerts",
+          "health": "Diagnostics"
         }
       },
       "kaon_pinned": {
@@ -457,6 +458,21 @@
           "cam7": "Live view 7",
           "watch8": "Monitor channel 8",
           "cam8": "Live view 8"
+        }
+      },
+      "health": {
+        "title": "Diagnostics",
+        "description": "Checks every minute. Addresses are optional. Saved intercom and CG3006 addresses are used if blank. NAS and Hue use TCP checks, other local checks use ping.",
+        "data": {
+          "enabled": "Local checks and router ping",
+          "public": "Allow external ping (Cloudflare and Google)",
+          "alerts": "Grouped notification after three failures",
+          "nas": "NAS · IPv4 · TCP 5001",
+          "hue": "Hue Bridge · IPv4 · TCP 443",
+          "alarm": "DSC · IPv4",
+          "modem": "Modem · IPv4",
+          "door1": "Intercom 1 · IPv4",
+          "door2": "Intercom 2 · IPv4"
         }
       }
     },

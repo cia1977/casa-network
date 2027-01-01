@@ -1,6 +1,9 @@
 # Casa Network
 
-Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét üvegkártyákon közvetlen Synology SRM-mérések és már létező Home Assistant-entitások is megjelenhetnek. A panel a rendszergazdák oldalsávjában érhető el.
+Magyar nyelvű hálózati áttekintő Home Assistanthoz. A sötét üvegkártyákon közvetlen Synology SRM-mérések és már létező Home Assistant-entitások is megjelenhetnek. Az oldalsávból az alapnézetek normál felhasználóként is megnyithatók. A Switch, Térkép és Diagnosztika nézet rendszergazdáknak érhető el.
+
+[Diagnosztika és kapcsolatminőség – 0.10.0](notes/v0.10.0.md) · A helyi ellenőrzés, a külső ping és az összevont értesítés külön engedélyezhető.
+
 [Térkép és eszközlista](notes/v0.8.0.md) · Szűrés kapcsolattípus szerint, helyi keresés és ugrás a mentett switchportra.
 
 
