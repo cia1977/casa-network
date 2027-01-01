@@ -109,6 +109,7 @@ class SwitchSession:
         self.active = False
         self.resume = 0
         self.info = {}
+        self.reason = None
 
     def pause(self, seconds=300):
         self.jar = None
@@ -119,10 +120,16 @@ class SwitchSession:
         if monotonic() < self.resume:
             raise SwitchError("tp_busy")
         try:
-            return await read_ports(settings, measure, state=self, reboot=reboot)
+            result = await read_ports(settings, measure, state=self, reboot=reboot)
+            self.reason = None
+            return result
         except SwitchError as exc:
-            if str(exc) == "tp_busy" or (self.active and str(exc) == "tp_auth"):
-                self.pause()
+            reason = str(exc)
+            if reason in ("tp_busy","tp_redirect","tp_login_page","tp_unexpected") or (self.active and reason == "tp_auth"):
+                # Retry only on the next scheduled read. Never replay a command.
+                short = self.active and not self.reason and reason != "tp_busy" and not reboot
+                self.reason = reason
+                self.pause(45 if short else 300)
                 raise SwitchError("tp_busy") from None
             raise
 
@@ -141,7 +148,7 @@ async def read_ports(settings, measure=None, *, state=None, reboot=False):
         async with session.request("POST" if data else "GET", base+path, data=data,
                                    allow_redirects=False,headers={"Referer":base}) as response:
             if state and state.active and 300 <= response.status < 400:
-                raise SwitchError("tp_busy")
+                raise SwitchError("tp_redirect")
             if response.status in (401,403):
                 raise SwitchError("tp_auth")
             if response.status!=200:
@@ -166,7 +173,9 @@ async def read_ports(settings, measure=None, *, state=None, reboot=False):
                     raise SwitchError("tp_busy" if code[1] in ("3","4") else "tp_auth")
             info = await request("SystemInfoRpm.htm")
             if not re.search(r"\bTL-SG1024DE\b",info,re.I):
-                raise SwitchError("tp_busy" if state and state.active else "tp_format")
+                if state and state.active:
+                    raise SwitchError("tp_login_page" if re.search(r"logonInfo|logon\.cgi",info,re.I) else "tp_unexpected")
+                raise SwitchError("tp_format")
             details = system_info(info)
             if reboot:
                 if (not state or settings.get("allow_reboot") is not True
@@ -183,7 +192,7 @@ async def read_ports(settings, measure=None, *, state=None, reboot=False):
             async def fetch():
                 page = await request("PortStatisticsRpm.htm")
                 if re.search(r"logonInfo|logon\.cgi",page,re.I) and "pkts" not in page:
-                    raise SwitchError("tp_busy")
+                    raise SwitchError("tp_login_page")
                 return parse_ports(page)
             return await measure(fetch) if measure else await fetch()
     except (TimeoutError,aiohttp.ClientError,OSError):
@@ -233,7 +242,11 @@ class Ports:
                 self.match = TrafficMatch()
                 self.discovery = PortDiscovery()
                 self.last_sample=None
-                self.snapshot={**self.snapshot,"error":str(err)}
+                busy = str(err) == "tp_busy"
+                wait = max(0, self.session.resume - monotonic()) if busy else 0
+                self.snapshot={**self.snapshot,"error":str(err),
+                               "pause_reason":self.session.reason if busy else None,
+                               "retry_after":datetime.now(timezone.utc).timestamp()+wait if wait else None}
                 self.publish()
                 return
             if (self.history.mac and self.session.info.get("mac")

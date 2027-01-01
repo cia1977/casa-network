@@ -1,5 +1,7 @@
 # Casa Network
 
+[0.11.2 · TP-Link kapcsolati állapot és újrapróbálás](notes/v0.11.2.md)
+
 [0.11.1 · KAON hőmérséklet és eredeti mértékegység](notes/v0.11.1.md)
 
 [0.11.0 · Időgép, havi PDF, NAS-port, térkép és új beállítási menü](notes/v0.11.0.md)

@@ -402,7 +402,7 @@ class CasaNetwork extends HTMLElement{
  async mountDetails(slot){
   if(!slot)return;
   try{
-   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.11.1.js');
+   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.11.2.js');
    if(!slot.isConnected||!this.detailsOpen||this.tab!==2)return;
    const panel=document.createElement('casa-modem-panel');
    panel.setAttribute('embedded','');panel.hass=this.h;
@@ -926,7 +926,7 @@ class CasaNetwork extends HTMLElement{
   const state=v=>v==null?'Ismeretlen':v?'Online':'Offline';
   const doors=(n.doors||[]).length?'<div class="leaves">'+n.doors.map((d,i)=>`<div class="twig"><b>Kaputelefon ${i+1} · ${escapeText(d.role||(i===0?'Beltéri egység':'Kültéri egység'))}</b> · ${escapeText(d.ip)} · ${state(d.online)} ${live(d.camera)}</div>`).join('')+'</div>':'';
   if(n.error){
-   const msg=({waiting:'Kapcsolódás…',nvr_auth:'Hozzáférés megtagadva · ellenőrizd a belépést',nvr_pin:'Megváltozott a tanúsítvány',nvr_model:'Eltérő modell',nvr_api:'Hibás ISAPI-válasz'})[n.error]||'A rögzítő nem érhető el';
+  const msg=({waiting:'Kapcsolódás…',nvr_auth:'Hozzáférés megtagadva · ellenőrizd a belépést',nvr_pin:'Megváltozott a tanúsítvány',nvr_model:'Eltérő modell',nvr_api:'Hibás ISAPI-válasz'})[n.error]||'A rögzítő nem érhető el';
    return '<section id="nvr" class="glass block">'+heading+'<span class="right gold">'+msg+'</span></div>'+doors+'</section>'
   }
   const rows=n.channels||[],active=rows.filter(c=>c.online||n.watched?.includes(c.id)),rest=rows.filter(c=>!active.includes(c));
@@ -1163,7 +1163,9 @@ class CasaNetwork extends HTMLElement{
   const client=r=>clients.find(c=>c.mac===this.links[r.port]);
   const address=r=>isRouter(r)?escapeText(s.router?.ip||'Nincs SRM-cím'):!this.links[r.port]?'':s.error||!r.speed?'—':escapeText(client(r)?.ip||'Nincs IP');
   const name=r=>escapeText(this.labels?.[r.port]||(this.branches?.[r.port]?.length?'Közös ág · '+this.members(r.port).length:'')||this.profiles?.[this.links[r.port]]?.name||client(r)?.name||'Port '+r.port);
-  const msg=({waiting:'Első mérés folyamatban.',tp_auth:'Belépés elutasítva. Frissítsd a belépési adatokat.',tp_format:'Nem azonosítható a 24 portos válasz.',tp_restart:'Újraindítás kérve.',tp_busy:'A switch foglalt vagy a munkamenet szünetel. Az ellenőrzés automatikusan folytatódik.'})[s.error]||'A switch nem elérhető.';
+  const reason=({tp_redirect:'A switch átirányította a Casa Network kérését.',tp_auth:'A switch elutasította a meglévő munkamenetet.',tp_login_page:'A switch újra a belépési oldalt küldte.',tp_unexpected:'A switch válaszából hiányzik a várt típusjelzés.',tp_busy:'A switch belépési válaszkódja 3 vagy 4.'})[s.pause_reason]||'A switch lekérdezése szünetel.';
+  const retry=Number(s.retry_after)*1000;
+  const msg=({waiting:'Első mérés folyamatban.',tp_auth:'Belépés elutasítva. Frissítsd a belépési adatokat.',tp_format:'Nem azonosítható a 24 portos válasz.',tp_restart:'Újraindítás kérve.',tp_busy:reason+(retry>Date.now()?' Automatikus újrapróbálás legkorábban ekkor · '+when(retry):' Újrapróbálás a következő méréskor.')})[s.error]||'A switch nem elérhető.';
   const selected=list.find(r=>r.port===this.selectedPort)||list[0];
   const assignment=r=>{
    const mac=this.links[r.port];
@@ -1186,7 +1188,7 @@ class CasaNetwork extends HTMLElement{
     ${mac==='router'?`<p><ha-icon icon="mdi:router-network"></ha-icon> ${escapeText(routerName)} · ${this.copyButton(s.router?.ip)} · Uplink · ${r.port}. port ${this.book?'<button class="pill" data-router-model>Típus</button>':''}</p>`:mac?'<p>Port '+r.port+' · IP-cím · '+(!s.error&&r.speed?this.copyButton(client(r)?.ip):'—')+' · MAC · '+this.copyButton(mac)+'</p>':''}
     ${more}`
   };
-  return `<h2>TP-Link TL-SG1024DE · 24 port</h2>${s.error?'<p class="bad">'+msg+'</p>':''}
+  return `<h2>TP-Link TL-SG1024DE · 24 port</h2>${s.error?'<p class="'+(s.error==='tp_busy'?'gold':'bad')+'">'+escapeText(msg)+'</p>':''}
   ${list.length?`<small>${s.error?'Korábbi állapot':'Mérés'} · ${when(s.time)} · ${active.length} aktív · ${gig.length} gigabites · ${list.filter(p=>p.speed===0).length} kapcsolat nélkül</small>
   ${this.switchTools(s)}${this.legacy||this.linkWarning?this.storageStatus():''}${this.pairedGroups(clients)}${this.testView()}${this.discoveryView()}
   <small style="display:block;margin-top:12px">Zöld · aktív kapcsolat　 Sárga · nincs kapcsolat　 Szürke · ismeretlen　 Villogás · forgalom az utolsó két mérés között</small>
@@ -1353,7 +1355,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+this.nasView()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i])),()=>this.portView(),()=>this.mapView(),()=>this.healthView()];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.11.1 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[6,'Diagnosztika'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.11.2 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[6,'Diagnosztika'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note" ${detail||this.tab>=4?"hidden":""}>${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. ${this.admin?'<a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a>':''}</p></main>`;
   this.detailPanel=null;
   if(detail)this.mountDetails(this.shadowRoot.querySelector('#modem-details'));

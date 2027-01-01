@@ -61,6 +61,19 @@ async def check():
         except Error as e:assert str(e)=="tp_busy"
         else:raise AssertionError()
         assert calls.count("logon.cgi")==1 and switch.resume>0 and not switch.active
+        clock=lib["monotonic"]
+        assert switch.reason=="tp_redirect" and 0<switch.resume-clock()<=45
+        try:await switch.read(config)
+        except Error as e:assert str(e)=="tp_busy"
+        assert len(calls)==5
+        switch.resume=0
+        with patch.dict(lib["SwitchSession"].read.__globals__,read_ports=AsyncMock(side_effect=Error("tp_login_page"))):
+            try:await switch.read(config)
+            except Error as e:assert str(e)=="tp_busy"
+        assert switch.reason=="tp_login_page" and 295<switch.resume-clock()<=300
+        switch.resume=0
+        await switch.read(config)
+        assert switch.active and switch.reason is None
         switch.resume=0
         try:await switch.read(config,reboot=True)
         except Error as e:assert str(e)=="tp_identity"
