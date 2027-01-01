@@ -66,7 +66,7 @@ table{width:100%;margin-top:16px;border-collapse:collapse;font-variant-numeric:t
 a{color:var(--gold)}.note{margin-top:20px;font-size:14px}
 .pill{padding:7px 13px;border:1px solid #ffd58770;border-radius:22px;margin:3px}.pill[aria-pressed=true]{background:#724b18;color:#ffe1a6}
 select[data-assignment]{display:block;width:100%;max-width:100%;box-sizing:border-box;margin:8px 0;padding:10px;border:1px solid #75654e;border-radius:10px;color:#fff;background:#232329;font:inherit}
-.ports{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;margin-top:18px}
+.match-info{margin:12px 0;overflow-wrap:anywhere}.match-info .line{padding:7px 0;border-bottom:1px solid #ffffff20}.match-info>small{display:block;margin-top:8px}.ports{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;margin-top:18px}
 .ports button{padding:12px 3px;border-radius:13px;font-size:14px}.ports b{font-size:21px}.ports small{display:inline-block;max-width:95%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ports [aria-pressed=true]{outline:2px solid currentColor}
 @media(max-width:1100px){.ports{grid-template-columns:repeat(6,minmax(0,1fr))}}
@@ -307,7 +307,7 @@ class CasaNetwork extends HTMLElement{
  async mountDetails(slot){
   if(!slot)return;
   try{
-   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.8.5.js');
+   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.8.6.js');
    if(!slot.isConnected||!this.detailsOpen||this.tab!==2)return;
    const panel=document.createElement('casa-modem-panel');
    panel.setAttribute('embedded','');panel.hass=this.h;
@@ -404,12 +404,24 @@ class CasaNetwork extends HTMLElement{
      fields:'A vezetékes kliensekhez nem érkezett használható csomagszám.'
     })[t.reason]||'Várakozás az SRM forgalmi adataira…',
     collecting:'Már csatlakozott eszközök · '+t.count+' / '+t.minimum+' mérési időszak · kb. '+(t.minimum-t.count)+' perc van hátra.',
-    ready:'Az utolsó 12 mérési időszak forgalmát vizsgáljuk. Csak az egyértelműen hasonló mintákhoz adunk javaslatot.'
+    ready:'Eszközönként 12 közös mérés szükséges az utolsó '+(t?.window||12)+' időszakból.'
   })[t.state]||'';
+  const reasonText={partial:'Hiányos mérés',stale:'Nincs friss minta',ports:'Nincs folyamatos portmérés',
+   quiet:'Kevés vagy túl egyenletes forgalom',weak:'Eltérő forgalom',ambiguous:'Több hasonló jelölt',match:'Hasonló forgalom'};
+  const pending=(this.ports.clients||[]).filter(d=>!this.deco?.members[d.mac]&&d.mac!==this.deco?.device.mac
+    &&!Object.values(this.links).includes(d.mac)&&!items.some(c=>c.mac===d.mac));
+  const diagnostics=t?.state==='ready'&&t.details&&pending.length?
+   '<div class="match-info"><b>Miért nincs párosítás?</b>'+pending.map(d=>{
+    const row=t.details[d.mac];
+    const reason=row?.status==='match'?'Ütközés vagy már foglalt port':reasonText[row?.status]||'Nincs SRM-csomagadat';
+    return '<div class="line"><span>'+escapeText(this.profiles?.[d.mac]?.name||d.name||d.ip||d.mac)+'</span><small>'+
+     escapeText(d.ip||'')+'</small><small class="right">'+(row?.count||0)+' / '+t.minimum+' · '+reason+'</small></div>'
+   }).join('')+'<small>Ha kevés a forgalom, indíts változó terhelésű letöltést a kérdéses vezetékes eszközön. A párosításhoz mindkét irányban egyértelmű egyezés kell.</small></div>':'';
   const status=this.ports.clients==null?'A felderítéshez közvetlen SRM-kapcsolat szükséges.':
    'Még nincs új párosítási javaslat. A rendszer percenként figyeli az új kapcsolatokat. A már aktív eszközöket kézzel is kiválaszthatod.';
   return `<div class="glass block"><button class="pill" data-discover aria-expanded="${!!this.showDiscovery}">Automatikus felderítés${items.length?' · '+items.length:''}</button>
    ${this.showDiscovery&&progress?'<p>'+progress+'</p>':''}
+   ${this.showDiscovery?diagnostics:''}
    ${this.showDiscovery?(items.length?'<p>A párosítás becslés. Mentés előtt ellenőrizd a párosítást.</p>'+items.map(c=>{
     const d=this.ports.clients.find(x=>x.mac===c.mac);
     return `<div class="line gold" style="overflow-wrap:anywhere"><b>${c.port}. port · ${c.reason==='traffic'?'Hasonló forgalom':'Egyidejű csatlakozás'}</b><span>${escapeText([d.name,d.ip,d.mac].filter(Boolean).join(' · '))}</span><button class="pill" data-approve="${c.port}" data-mac="${escapeText(c.mac)}">Jóváhagyás</button></div>`
@@ -720,7 +732,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i])),()=>this.portView(),()=>this.mapView()];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.8.5 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.8.6 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note" ${detail||this.tab===5?"hidden":""}>${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. ${this.admin?'<a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a>':''}</p></main>`;
   this.detailPanel=null;
   if(detail)this.mountDetails(this.shadowRoot.querySelector('#modem-details'));

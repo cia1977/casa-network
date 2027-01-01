@@ -204,7 +204,9 @@ def ws_ports(hass,connection,msg):
             connection.send_result(msg["id"], {**switch.snapshot,
                 "deco": runtime["deco"].data if runtime.get("deco") else None,
                 "traffic": dict(state=switch.match.state, reason=reason, count=len(switch.match.samples),
-                                minimum=switch.match.minimum),
+                                minimum=switch.match.minimum, window=switch.match.window,
+                                details={d["mac"]: switch.match.details.get(d["mac"])
+                                         for d in clients or []}),
                 "suggestions": switch.match.combine(links, clients, now),
                 "clients": clients, "book": runtime["book"].view(), "switch_id": entry.entry_id})
             return

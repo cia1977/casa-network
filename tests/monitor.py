@@ -95,3 +95,23 @@ m = lib["TrafficMatch"]()
 for i in range(13):
     m.observe([dict(port=1,tx=i*50,rx=i*25,enabled=True,speed=100)],{"a":(1,2)},i*60+(i%2)*2)
 assert m.state=="ready"
+
+def intermittent(gap=False):
+    m=lib["TrafficMatch"]()
+    tx=rx=0
+    for i in range(17):
+        a,b=4+i*i%17,7+i*5%13
+        tx+=a*60
+        rx+=b*60
+        rows=[dict(port=1,enabled=True,speed=0 if gap and i==7 else 1000,tx=tx,rx=rx)]
+        packet={} if i in (3,7,10,14) else {"a":(a,b)}
+        if i!=7: packet["quiet"]=(0,0)
+        m.observe(rows,packet,i*60)
+        if i<16: assert not m.results
+    return m
+m=intermittent()
+assert m.results==[dict(port=1,mac="a",reason="traffic")]
+assert m.details["quiet"]["status"]=="quiet"
+assert not intermittent(True).results
+assert simulate(duplicate=True).details["a"]["status"]=="ambiguous"
+print("OK: 12 aligned samples out of 16, missing rows, silent client, interruption, ambiguity")

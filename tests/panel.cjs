@@ -136,3 +136,13 @@ assert.equal(ctx.readReason('untrusted message'),'');
  assert.equal(ctx.decoSnapshot(s,[]),null);
  console.log('OK: Deco parent matching and offline exclusion')
 }
+{
+ const p=new ctx.Panel();
+ p.showDiscovery=true;
+ p.ports={ports:[],clients:[{mac:'a',name:'<test>'},{mac:'b'}],traffic:{state:'ready',minimum:12,window:16,details:{a:{count:9,status:'partial'}}}};
+ const html=p.discoveryView();
+ assert.match(html,/9 \/ 12 · Hiányos mérés/);
+ assert.match(html,/Nincs SRM-csomagadat/);
+ assert.match(html,/&lt;test&gt;/);
+ console.log('OK: discovery diagnostics');
+}

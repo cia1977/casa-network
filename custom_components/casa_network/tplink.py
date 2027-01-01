@@ -160,24 +160,22 @@ class PortDiscovery:
 class TrafficMatch:
     """Compare directional packet-rate changes, never infer from a single spike."""
     minimum = 12
+    window = 16
 
     def __init__(self):
         self.samples = []
         self.previous = None
         self.state = "starting"
+        self.details = {}
         self.results = []
 
     def observe(self, rows, packets, now):
         self.results = []
-        if not packets:
-            self.samples.clear()
-            self.previous = None
-            self.state = "missing"
-            return
+        self.details = {}
         ports = {r["port"]: (r["tx"], r["rx"]) for r in rows if r["speed"] and r["enabled"]}
         previous = self.previous
         self.previous = (ports, now)
-        self.state = "collecting"
+        self.state = "collecting" if packets else "missing"
         if not previous or not 40 <= now - previous[1] <= 180:
             self.samples.clear()
             return
@@ -187,24 +185,40 @@ class TrafficMatch:
             delta = [v-u for u,v in zip(old[port],ports[port])]
             if min(delta) >= 0:
                 rates[port] = tuple(x/(now-stamp) for x in delta)
-        self.samples = (self.samples + [(rates, packets)])[-self.minimum:]
-        if len(self.samples) < self.minimum:
+        self.samples = (self.samples + [(rates, packets or {})])[-self.window:]
+        if not packets or len(self.samples) < self.minimum:
             return
         self.state = "ready"
-        stable = set.intersection(*(set(p) for p,_ in self.samples))
-        devices = set.intersection(*(set(d) for _,d in self.samples))
+        # Require a continuous link and valid deltas even across missing SRM rows.
         scores = {}
-        for port in stable:
-            for mac in devices:
-                pair = [self.correlation([p[port][i] for p,_ in self.samples],
-                                         [d[mac][i] for _,d in self.samples]) for i in (0,1)]
-                scores[port,mac] = min(pair)
+        for mac in set().union(*(d.keys() for _,d in self.samples)):
+            indices = [i for i,(_,d) in enumerate(self.samples) if mac in d][-self.minimum:]
+            detail = self.details[mac] = dict(count=len(indices), status="partial")
+            if len(indices) < self.minimum or indices[-1] < len(self.samples)-2:
+                if len(indices) == self.minimum:
+                    detail["status"] = "stale"
+                continue
+            stable = set.intersection(*(set(p) for p,_ in self.samples[indices[0]:]))
+            if not stable:
+                detail["status"] = "ports"
+                continue
+            series = [[self.samples[i][1][mac][axis] for i in indices] for axis in (0,1)]
+            if any(self.correlation(y,y) < .90 for y in series):
+                detail["status"] = "quiet"
+                continue
+            detail["status"] = "weak"
+            for port in stable:
+                scores[port,mac] = min(self.correlation(
+                    [self.samples[i][0][port][axis] for i in indices], y
+                ) for axis,y in enumerate(series))
         for (port,mac), score in scores.items():
             if score < .90:
                 continue
             if any(other > score-.12 for (p,m),other in scores.items()
                    if (p==port) != (m==mac)):
+                self.details[mac]["status"] = "ambiguous"
                 continue
+            self.details[mac]["status"] = "match"
             self.results.append(dict(port=port, mac=mac, reason="traffic"))
 
     @staticmethod
