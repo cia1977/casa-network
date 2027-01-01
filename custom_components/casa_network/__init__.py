@@ -170,8 +170,14 @@ async def async_setup_entry(hass, entry):
         ports = Ports(entry.data["tplink"], clients, poller.router.take_packets if poller else lambda: None)
         entry.runtime_data["tplink"] = ports
         if poller:
+            from homeassistant.components import network
+            try:
+                local_ip = await network.async_get_source_ip(hass, target_ip=entry.data["tplink"]["host"])
+            except OSError:
+                local_ip = None
+
             def excluded():
-                skip={entry.data["tplink"]["host"],entry.data["srm"]["host"]}
+                skip={local_ip,entry.data["tplink"]["host"],entry.data["srm"]["host"]}
                 addresses=set()
                 for device in poller.router.inventory or []:
                     ip=device.get("ip")
@@ -181,7 +187,10 @@ async def async_setup_entry(hass, entry):
                         skip.add(ip)
                     addresses.add(ip)
                 return skip
-            entry.runtime_data["port_test"] = PortTest(ports,book,excluded,read_ports)
+            history = Store(hass, 1, f"casa_network.port_tests_{entry.entry_id}", private=True)
+            test = PortTest(ports,book,excluded,read_ports,history)
+            await test.load()
+            entry.runtime_data["port_test"] = test
         entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=60)))
         hass.async_create_task(ports.refresh())
     if poller and not entry.data.get("deco"):
@@ -345,3 +354,4 @@ async def async_remove_entry(hass, entry):
         await gateway.async_remove_entry(hass, entry)
     else:
         await Store(hass, 1, f"casa_network.map_{entry.entry_id}", private=True).async_remove()
+        await Store(hass, 1, f"casa_network.port_tests_{entry.entry_id}", private=True).async_remove()

@@ -1,7 +1,7 @@
 """Opt-in link diagnostics for listed local, wired SRM clients only."""
 import asyncio
 from ipaddress import IPv4Address, IPv4Network
-from time import monotonic
+from time import monotonic, time
 
 LAN = tuple(map(IPv4Network, ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 PATTERN = (0, 7, 0, 13, 0)
@@ -47,7 +47,7 @@ def filtered_tx(row, details):
     return None
 
 
-def analyse(samples, reserved):
+def analyse(samples, reserved, mapped=()):
     details = []
     def result(reason, **kwargs):
         return dict(reason=reason, diagnostics=details, **kwargs)
@@ -110,13 +110,96 @@ def analyse(samples, reserved):
     replies = [d for d in details if d["rx_ok"]]
     if len(replies) == 1:
         row = replies[0]
-        signal = filtered_tx(row, details)
+        free = [d for d in details if str(d["port"]) not in mapped]
+        signal = filtered_tx(row, free) if mapped else None
+        if signal is None:
+            signal = filtered_tx(row, details)
         if signal is not None:
             row["filtered"] = signal
             return result("match", port=row["port"])
     if partial:
         return result("partial")
     return result("noise" if noisy else "absent")
+
+
+def evaluate(samples, links):
+    """Include saved downstream ports, but never offer the router uplink."""
+    result = analyse(samples, {k for k,v in links.items() if v == "router"}, links)
+    rows = result["diagnostics"]
+    if result["reason"] not in ("noise", "absent", "partial"):
+        return result
+
+    # Use quiet peers as a second check when background variation narrowly
+    # missed the normal thresholds. Require independent repeats before saving.
+    plausible = []
+    for row in rows:
+        rx = row["rx"]
+        if any(rx[i] < n or row["tx"][i] < n for i,n in enumerate(PATTERN)):
+            continue
+        if max(rx[::2])-min(rx[::2]) > 6:
+            continue
+        if any(abs(rx[i]-(rx[i-1]+rx[i+1])/2-PATTERN[i]) > 3.5 for i in (1,3)):
+            continue
+        refs = [d for d in rows if d is not row and not d["rx_ok"]]
+        free = [d for d in refs if str(d["port"]) not in links]
+        peers = [d["tx"] for d in (free if len(free) >= 2 else refs)]
+        if len(peers) < 2:
+            continue
+        floor = [min(values) for values in zip(*peers)]
+        close = [p for p in peers if all(v-b <= 10 for v,b in zip(p,floor))]
+        if len(close) < 2:
+            continue
+        # A single reference can have an unrelated burst. Check both
+        # signal windows against the same peer, including quiet periods.
+        for peer in close:
+            delta = [v-b for v,b in zip(row["tx"],peer)]
+            if (all(abs(delta[i]-PATTERN[i]) <= 2 for i in (1,3))
+                    and max(map(abs,delta[::2])) <= 5):
+                plausible.append(row["port"])
+                break
+    if len(plausible) == 1 and not any(
+            d["rx_ok"] and d["port"] != plausible[0] for d in rows):
+        result.update(hint=plausible[0], evidence="paired")
+        return result
+
+    # Busy video links can bury both bursts. A process-of-elimination
+    # hint is never promoted to a match, even on repeated runs.
+    if not plausible and not any(d["rx_ok"] or d["tx_ok"] for d in rows):
+        busy = []
+        for d in rows:
+            if str(d["port"]) in links:
+                continue
+            rx = d["rx"]
+            if all(rx[i] >= PATTERN[i] and d["tx"][i] >= PATTERN[i]
+                   and rx[i] >= min(rx[i-1],rx[i+1])+PATTERN[i]-3 for i in (1,3)):
+                busy.append(d)
+            elif min(rx[::2]) >= 50:
+                busy.append(d)
+        if len(busy) == 1 and min(busy[0]["rx"][::2]) >= 50:
+            result.update(hint=busy[0]["port"], evidence="busy")
+    return result
+
+
+def summarize(row, history):
+    """Only current two-way evidence can produce a saveable suggestion."""
+    item = dict(row)
+    port = row.get("port") or row.get("hint")
+    item["runs"] = len(history)
+    if not port:
+        return item
+    same = [r for r in history if r.get("port",r.get("hint")) == port]
+    item["hits"] = len(same)
+    if row.get("evidence") == "busy":
+        return item
+    votes = [r for r in history if r.get("port") or r.get("evidence") == "paired"]
+    if any(r.get("port",r.get("hint")) != port for r in votes):
+        item.pop("port",None)
+        item.update(reason="conflict",hint=port)
+    elif len(votes) >= 2:
+        item.update(port=port,reason="match",confidence="repeat",hits=len(votes))
+    elif row.get("port"):
+        item["confidence"] = "single"
+    return item
 
 
 def compare(samples, reserved):
@@ -130,11 +213,34 @@ async def echo(ip,count):
 
 
 class PortTest:
-    def __init__(self, switch, book, exclude, read):
+    def __init__(self, switch, book, exclude, read, store=None):
+        self.store = store
+        self.history = []
         self.switch,self.book,self.exclude,self.read=switch,book,exclude,read
         self.job=None
         self.until=0
         self.status={"state":"idle"}
+
+    async def load(self):
+        if self.store:
+            saved = await self.store.async_load() or {}
+            if saved.get("host") == self.switch.settings.get("host"):
+                self.history = saved.get("rows", [])
+        self.prune()
+
+    def prune(self):
+        now = time()
+        self.history = [r for r in self.history if 0 <= now-r["at"] < 7*86400][-256:]
+
+    def recent(self, row):
+        return [r for r in self.history if r["mac"] == row["mac"] and r["ip"] == row["ip"]][-5:]
+
+    async def record(self, results):
+        self.prune()
+        self.history.extend(dict(r,at=int(time())) for r in results)
+        self.prune()
+        if self.store:
+            await self.store.async_save(dict(host=self.switch.settings.get("host"),rows=self.history))
 
     def candidates(self):
         return targets(self.switch.clients(),self.book.data,self.exclude())
@@ -143,7 +249,7 @@ class PortTest:
         if self.job or monotonic()<self.until or self.switch.snapshot.get("error"):
             return False
         candidates=self.candidates()
-        if not candidates or not any(p["speed"] and str(p["port"]) not in self.book.data["links"]
+        if not candidates or not any(p["speed"] and self.book.data["links"].get(str(p["port"])) != "router"
                                      for p in self.switch.snapshot["ports"]):
             return False
         self.status=dict(state="running",total=len(candidates),results=[],revision=self.book.data["revision"])
@@ -167,8 +273,19 @@ class PortTest:
         result.pop("finished",None)
         valid=self.candidates()
         result["remaining"]=len(valid)
-        result["results"]=[r for r in result.get("results",[]) if valid.get(r["ip"])==r["mac"]
-                           and str(r.get("port")) not in self.book.data["links"]]
+        self.prune()
+        current = [r for r in result.get("results",[]) if valid.get(r["ip"]) == r["mac"]]
+        result["results"] = []
+        if result["state"] == "done" and result.get("revision") != self.book.data["revision"]:
+            result["state"] = "changed"
+        for row in current:
+            history = self.recent(row)
+            result["results"].append(summarize(row,history) if result["state"] == "done" else row)
+        if result["state"] == "idle":
+            latest = {r["mac"]: r for r in self.history if valid.get(r["ip"]) == r["mac"]}
+            if latest:
+                result["state"] = "archive"
+                result["results"] = [summarize(r,self.recent(r)) for r in latest.values()]
         result["cooldown"]=max(0,int(self.until-monotonic()+0.99))
         return result
 
@@ -188,6 +305,13 @@ class PortTest:
                     result=await self.read(self.switch.settings,lambda fetch:self.measure(ip,mac,fetch))
                 self.status["results"].append(dict(mac=mac,ip=ip,**result))
                 await asyncio.sleep(0.3)
+            if self.book.data["revision"] != self.status["revision"]:
+                self.status["state"]="changed"
+                return
+            try:
+                await self.record(self.status["results"])
+            except Exception:
+                self.status["unsaved"] = True
             self.status["state"]="done"
         except asyncio.CancelledError:
             self.status["state"]="stopped"
@@ -216,4 +340,11 @@ class PortTest:
             await asyncio.sleep(max(0,2.4-(monotonic()-start)))
             rows=await fetch()
             samples.append((monotonic(),rows))
-        return analyse(samples,self.book.data["links"])
+        blocked = self.exclude()
+        skip = {c["mac"] for c in self.switch.clients() or [] if c.get("ip") in blocked}
+        links = dict(self.book.data["links"])
+        for port,primary in links.items():
+            members = [primary,*self.book.data.get("branches",{}).get(port,[])]
+            if skip.intersection(members):
+                links[port] = "router"
+        return evaluate(samples,links)

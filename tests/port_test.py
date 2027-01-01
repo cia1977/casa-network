@@ -84,11 +84,32 @@ busy=[
 ]
 assert analyse(traffic(busy),{})["reason"]=="noise"
 
+evaluate=lib["evaluate"]
+summarize=lib["summarize"]
+assert evaluate(counters({10}),{"10":b})["port"]==10
+assert evaluate(counters({10}),{"10":"router"}).get("port") is None
+assert evaluate(counters({9,10}),{"10":b})["reason"]=="multiple"
+video=evaluate(traffic(busy),{})
+assert video["hint"]==9 and "port" not in summarize(video,[video]*5)
+assert "hint" not in evaluate(traffic(busy),{"9":a})
+# Synthetic quiet peers and weak signals, including a downstream device.
+def trial(rx,tx,first,second):
+    return evaluate(traffic([busy[0],(rx,tx),([1]*5,first),([0]*5,second)]),{"10":b})
+for weak in (
+    trial([9,17,11,25,7],[39,22,14,45,14],[44,20,12,29,19],[39,15,14,32,16]),
+    trial([0,8,2,13,0],[22,67,47,31,96],[27,63,55,20,103],[22,60,47,19,101]),
+    trial([3,9,3,13,3],[23,20,36,88,23],[22,13,33,73,20],[22,13,33,73,23]),
+):
+    assert weak["hint"]==10,weak
+    assert "port" not in summarize(weak,[weak])
+    assert summarize(weak,[weak,weak])["port"]==10
+    assert summarize(weak,[dict(port=9),weak])["reason"]=="conflict"
+
 async def main():
     store=AsyncMock()
     book=Book(store)
     await book.edit(0,cfg)
-    obj=lib["PortTest"](NS(clients=lambda:rows[:3],settings={},lock=asyncio.Lock(),snapshot=dict(ports=counters({9})[0][1])),book,lambda:set(),None)
+    obj=lib["PortTest"](NS(clients=lambda:rows[:3],settings={},lock=asyncio.Lock(),snapshot=dict(ports=counters({9})[0][1])),book,lambda:{rows[0]["ip"]},None,AsyncMock())
     async def read(settings,measure):
         return await measure(AsyncMock(side_effect=[x[1] for x in counters({9,12})]))
     obj.read=read
@@ -109,6 +130,19 @@ async def main():
     assert [r["port"] for r in obj.view()["results"]]==[9,9]
     assert [x.args[1] for x in g["echo"].call_args_list]==[7,13,7,13]
     assert book.view()["links"]==cfg["links"]
+    obj.store.async_load.return_value=obj.store.async_save.call_args.args[0]
+    restored_test=lib["PortTest"](obj.switch,book,obj.exclude,read,obj.store)
+    await restored_test.load()
+    assert restored_test.view()["state"]=="archive"
+    assert restored_test.view()["results"][0]["runs"]==1
+    clock.value+=20
+    assert restored_test.start(hass)
+    await restored_test.job
+    assert restored_test.view()["results"][0]["confidence"]=="repeat"
+    assert not restored_test.recent(dict(mac=b,ip="192.168.10.55"))
+    restored_test.history[0]["at"]=0
+    restored_test.prune()
+    assert len(restored_test.history)==3
     grouped=dict(cfg,links={**cfg["links"],"9":b},branches={"9":[c]})
     for invalid in ({"9":[a]},{"9":[b]},{"9":[c,c]},{"24":[c]},{"20":[d]}):
         try: await book.edit(1,dict(grouped,branches=invalid))

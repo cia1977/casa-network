@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.16.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.17.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -264,6 +264,25 @@ with sync_playwright() as pw:
     page.locator('[data-detach="10"]').last.click(timeout=4000)
     page.locator('[data-branch-add="10"]').select_option("02:10:20:30:40:02",timeout=4000)
     assert page.locator('[data-detach="10"]').count()==2
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel');
+      const more=[3,4,5].map(n=>({ip:'192.168.10.'+n,mac:'02:10:20:30:40:0'+n,online:true,name:'Endpoint '+n}));
+      p.ports.clients.push(...more);
+      p.ports.ports[21].speed=100;
+      p.ports.test={state:'done',revision:p.book.revision,remaining:3,results:[
+        {...more[0],reason:'match',port:10,confidence:'repeat',hits:2,runs:2},
+        {...more[1],reason:'match',port:22,confidence:'single'},
+        {...more[2],reason:'noise',hint:9,evidence:'busy'}]};
+      p.draw()
+    }""")
+    assert '2 eszköz' in page.locator('[data-confirm-port="all"]').inner_text()
+    page.locator('[data-confirm-port="all"]').click(timeout=4000)
+    page.wait_for_function("""()=>{const p=document.querySelector('casa-network-panel');
+        return !p.saving&&p.book.links[22]==='02:10:20:30:40:04'&&p.book.branches[10].length===2}""",timeout=4000)
+    assert page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
+        return p.members(10).length===3&&!p.owner('02:10:20:30:40:05')&&p.links[24]==='router'}""")
+    page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.ports.test.state='archive';p.draw()}""")
+    assert page.locator('[data-confirm-port]').count()==0
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');
       window.viewerCalls=[];
       p.hass={user:{is_admin:false},panels:{},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},
