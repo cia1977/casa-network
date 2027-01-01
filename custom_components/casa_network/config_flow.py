@@ -72,6 +72,7 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_update_reload_and_abort(entry,data_updates={"insights":dict(user_input)})
         saved=entry.data.get("insights",{})
         return self.async_show_form(step_id="advanced_menu",data_schema=vol.Schema({
+            vol.Required("modem_unit",default=saved.get("modem_unit","auto")):vol.In({"auto":"Auto","c":"°C","f":"°F → °C"}),
             vol.Required("timeline",default=saved.get("timeline",True)):bool,
             vol.Required("notify_new",default=saved.get("notify_new",False)):bool,
             vol.Required("follow",default=saved.get("follow",True)):bool,
@@ -253,13 +254,19 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_update_reload_and_abort(entry,data=data)
 
     async def async_step_health(self,user_input=None):
-        from .health import private,LOCAL
+        from .health import private,LOCAL,custom_targets
         entry=self._get_reconfigure_entry()
         saved=entry.data.get("health",{})
         errors={}
         if user_input is not None:
             cfg={k:user_input.get(k,False) for k in ("enabled","public","alerts")}
             cfg["nas_port"]=int(user_input.get("nas_port",5001))
+            cfg["custom"]=user_input.get("custom","").strip()
+            cfg["recovery"]=user_input.get("recovery",True)
+            try:
+                custom_targets(cfg["custom"])
+            except ValueError:
+                errors["custom"]="invalid_target"
             for key in LOCAL:
                 value=user_input.get(key,"").strip()
                 if value and not private(value):
@@ -274,6 +281,8 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
             schema[vol.Optional(key,default=saved.get(key,""))]=str
             if key=="nas":
                 schema[vol.Required("nas_port",default=saved.get("nas_port",5001))]=vol.All(vol.Coerce(int),vol.Range(min=1,max=65535))
+        schema[vol.Required("recovery",default=saved.get("recovery",True))]=bool
+        schema[vol.Optional("custom",default=saved.get("custom",""))]=TextSelector(TextSelectorConfig(multiline=True))
         from .insights import NAMES
         runtime=getattr(entry,"runtime_data",None) or {}
         monitor=runtime.get("health")

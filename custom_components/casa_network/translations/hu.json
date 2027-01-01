@@ -452,7 +452,7 @@
       },
       "health": {
         "title": "Diagnosztika",
-        "description": "Percenkénti ellenőrzés. A címek opcionálisak. Üresen a két kaputelefon és a CG3006 mentett címét használjuk, ha van. A NAS pingválaszát és a DSM TCP-portját külön mérjük. A Hue esetén csak TCP-kapcsolatot vizsgálunk. Az üres címek automatikusan követhetők. A kézi cím rögzített.\n\nAutomatikusan használt címek · {auto}",
+        "description": "Percenkénti ellenőrzés. A címek opcionálisak. Üresen a két kaputelefon és a CG3006 mentett címét használjuk, ha van. A NAS pingválaszát és a DSM TCP-portját külön mérjük. A Hue esetén csak TCP-kapcsolatot vizsgálunk. Az üres címek automatikusan követhetők. A kézi cím rögzített.\n\nAutomatikusan használt címek · {auto}\n\nEgyedi ping vagy TCP példa\nTV=192.168.1.20\nWeb=192.168.1.21:443",
         "data": {
           "enabled": "Helyi mérések és router ping",
           "public": "Külső ping engedélyezése (Cloudflare és Google)",
@@ -463,7 +463,9 @@
           "alarm": "DSC · IPv4",
           "modem": "Modem · IPv4",
           "door1": "Beltéri kaputelefon · IPv4",
-          "door2": "Kültéri kaputelefon · IPv4"
+          "door2": "Kültéri kaputelefon · IPv4",
+          "recovery": "Helyreállás jelzése az összevont értesítések mellett",
+          "custom": "Egyedi helyi célok · soronként egy, legfeljebb 8"
         }
       },
       "router_menu": {
@@ -521,11 +523,12 @@
       },
       "advanced_menu": {
         "title": "Speciális beállítások",
-        "description": "A kézzel megadott diagnosztikai címek mindig elsőbbséget élveznek. Az időgép kikapcsolása törli az időgép pillanatképeit.",
+        "description": "A kézzel megadott diagnosztikai címek mindig elsőbbséget élveznek. Az időgép kikapcsolása törli az időgép pillanatképeit. A kézi egység a közvetlen KAON-adatokat értelmezi újra. Csak ellenőrzött egységnél állítsd át. A régi mérések változatlanok.",
         "data": {
           "timeline": "Hálózati időgép · 7 nap, legfeljebb 256 változás",
           "notify_new": "Értesítés új, nem megbízható eszközről",
-          "follow": "Üres diagnosztikai címek követése MAC alapján"
+          "follow": "Üres diagnosztikai címek követése MAC alapján",
+          "modem_unit": "KAON · Eredeti hőmérséklet egysége"
         }
       }
     },
@@ -645,7 +648,8 @@
       "nvr_auth": "A belépést vagy a hozzáférést elutasították.",
       "nvr_model": "A rögzítő típusa nem DS-7108NI-Q1.",
       "nvr_pin": "A rögzítő tanúsítványa megváltozott.",
-      "nvr_mapping": "Ellenőrizd a kameraentitásokat és az eltérő helyi címeket."
+      "nvr_mapping": "Ellenőrizd a kameraentitásokat és az eltérő helyi címeket.",
+      "invalid_target": "Ellenőrizd a nevet, helyi IPv4-címet és portot (1–65535). Legfeljebb 8 különböző nevet adj meg."
     },
     "abort": {
       "already_configured": "Ez a modem vagy IP-cím már szerepel egy integrációban. Előbb távolítsd el a régi integráció bejegyzését.",

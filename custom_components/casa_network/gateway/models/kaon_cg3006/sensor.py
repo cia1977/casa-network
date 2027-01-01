@@ -112,6 +112,9 @@ class KaonSensor(CoordinatorEntity,SensorEntity):
         return (self.coordinator.data or {}).get(self.field.key)
     @property
     def extra_state_attributes(self):
+        if self.field.key=="temperature":
+            data=self.coordinator.data or {}
+            return {"temp_source":data.get("temp_source"),"temp_mode":data.get("temp_mode","auto")}
         t=_TABLES.get(self.field.key)
         if t:
             return {"channels":(self.coordinator.data or {}).get(t,[])}

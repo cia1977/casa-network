@@ -39,10 +39,29 @@ async def check(host, port=None):
         return {"ok":None}
 
 
+def custom_targets(text):
+    """One named LAN endpoint per line. No ranges or hostnames."""
+    import re
+    out={}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        name,sep,address=line.partition("=")
+        name=name.strip()
+        host,colon,port=address.strip().partition(":")
+        if (not sep or not re.fullmatch(r"[\w .()+-]{1,40}",name) or not private(host)
+                or colon and (not re.fullmatch("[0-9]{1,5}",port) or not 1<=int(port)<=65535)
+                or len(out)>=8 or name.casefold() in {k[7:].casefold() for k in out}):
+            raise ValueError("invalid endpoint")
+        out["Egyedi "+name]=(host,int(port) if colon else None)
+    return out
+
+
 def targets(data):
     opts=data.get("health",{})
     out={}
     if opts.get("enabled"):
+        out.update(custom_targets(opts.get("custom","")))
         for key,(title,port) in LOCAL.items():
             value=opts.get(key)
             if not value and key.startswith("door"):
@@ -77,6 +96,7 @@ class Health:
         self.last=0
         self.blocked=set()
         self.pending={}
+        self.recovered=None
         self.last_members=set()
 
     async def load(self):
@@ -89,6 +109,7 @@ class Health:
         switch=self.switch_host
         if self.state.get("switch")!=switch:
             self.state["ports"]={}
+            self.state.pop("reported_ports",None)
         self.state["switch"]=switch
         self.state["router"]=self.targets.get("Router",(None,None))[0]
 
@@ -216,6 +237,7 @@ class Health:
                 continue
             suffix="API-hiba" if row.get("api") else "a TCP-kapcsolat sikertelen" if row.get("tcp") else "nincs pingválasz"
             issues[label]=label+" · "+suffix
+        self.track(rows,now,fresh,issues,snap)
         self.pending={k:self.pending.get(k,0)+1 for k in issues}
         active=[msg for k,msg in issues.items() if self.pending[k]>=3]
         if self.opts.get("alerts") and (active!=self.current.get("active") or not fresh):
@@ -283,6 +305,65 @@ class Health:
                     bucket[2+i*2]+=row[attr]
                     bucket[3+i*2]+=1
 
+    def track(self,rows,now,fresh,issues,snap):
+        records=self.state.setdefault("checks",{})
+        recovered=[]
+        hour=now//3600
+        for key in list(records):
+            if key not in rows and now-records[key]["last"]>86400:
+                del records[key]
+        for name,row in rows.items():
+            ident=[row.get("ip"),row.get("tcp")]
+            if records.get(name,{}).get("id")!=ident:
+                records[name]=dict(id=ident,bins={},events=[])
+            rec=records[name]
+            events=rec["events"]
+            ok=row.get("ok")
+            if events and "end" not in events[0] and (
+                    not fresh or now-rec.get("last",0)>100 or ok is None):
+                events[0]["end"]=None
+            rec["last"]=now
+            bins=rec["bins"]={k:v for k,v in rec["bins"].items() if hour-24<int(k)<=hour}
+            if ok is None:
+                continue
+            cell=bins.setdefault(str(hour),[0,0])
+            cell[0]+=1
+            cell[1]+=int(ok)
+            if not ok:
+                if not events or "end" in events[0]:
+                    events.insert(0,dict(start=now))
+                    del events[20:]
+            elif events and "end" not in events[0]:
+                events[0]["end"]=now
+            issue={"Internet":"internet","Router":"router","Deco":"deco"}.get(name,name)
+            if name in ("Kaputelefon 1","Kaputelefon 2") and "doors" in issues:
+                issue="doors"
+            if not ok and issue in issues and self.pending.get(issue,0)>=2:
+                rec["reported"]=bool(self.opts.get("alerts"))
+            if ok and rec.pop("reported",False):
+                recovered.append(name)
+        ports=self.state.setdefault("reported_ports",{})
+        if not self.opts.get("alerts") or not snap:
+            ports.clear()
+        elif not snap.get("error"):
+            for port in snap.get("ports",[]):
+                key="port"+str(port["port"])
+                if key in issues and self.pending.get(key,0)>=2:
+                    ports[key]=True
+                if port.get("speed") and ports.pop(key,False):
+                    recovered.append(str(port["port"])+". port")
+        if recovered and self.recovered and self.opts.get("alerts") and self.opts.get("recovery",True):
+            self.recovered(recovered)
+
+    def checks(self,now):
+        out={}
+        for name,rec in self.state.get("checks",{}).items():
+            if name not in self.current.get("rows",{}):
+                continue
+            bins=[[int(k)*3600,*v] for k,v in rec["bins"].items() if now//3600-24<int(k)<=now//3600]
+            out[name]=dict(bins=sorted(bins),events=rec["events"])
+        return out
+
     def summary(self):
         return {key:self.current.get(key) for key in ("time","issues","rows")}
 
@@ -303,7 +384,7 @@ class Health:
 
     def view(self):
         now=int(time())
-        return {**self.current,"metrics":self.state.get("metrics",{}),"enabled":bool(self.opts.get("enabled")),"public":bool(self.opts.get("public")),
+        return {**self.current,"checks":self.checks(now),"metrics":self.state.get("metrics",{}),"enabled":bool(self.opts.get("enabled")),"public":bool(self.opts.get("public")),
                 "alerts":bool(self.opts.get("alerts")),"hours":self.state["hours"],"outages":self.state["outages"],
                 "automatic":[k for k in self.targets if k not in self.base],
                 "clients":[dict(mac=m,name=self.names.get(m) or v["name"],node=v.get("node"),since=v.get("since") if v.get("up") and now-v["sample"]<100 else None,

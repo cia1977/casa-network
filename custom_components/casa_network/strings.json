@@ -452,7 +452,7 @@
       },
       "health": {
         "title": "Diagnostics",
-        "description": "Checks every minute. Addresses are optional. Saved intercom and CG3006 addresses are used if blank. NAS ping and the DSM TCP port are checked separately. Hue uses TCP only.Blank addresses can be tracked automatically. Entered addresses stay fixed.\n\nAutomatic addresses · {auto}",
+        "description": "Checks every minute. Addresses are optional. Saved intercom and CG3006 addresses are used if blank. NAS ping and the DSM TCP port are checked separately. Hue uses TCP only.Blank addresses can be tracked automatically. Entered addresses stay fixed.\n\nAutomatic addresses · {auto}\n\nExample ping or TCP checks\nTV=192.168.1.20\nWeb=192.168.1.21:443",
         "data": {
           "enabled": "Local checks and router ping",
           "public": "Allow external ping (Cloudflare and Google)",
@@ -463,7 +463,9 @@
           "alarm": "DSC · IPv4",
           "modem": "Modem · IPv4",
           "door1": "Intercom 1 · IPv4",
-          "door2": "Intercom 2 · IPv4"
+          "door2": "Intercom 2 · IPv4",
+          "recovery": "Notify on recovery when alerts are enabled",
+          "custom": "Custom LAN checks · one per line, up to 8"
         }
       },
       "router_menu": {
@@ -521,11 +523,12 @@
       },
       "advanced_menu": {
         "title": "Advanced settings",
-        "description": "Manual diagnostic addresses take priority. Disabling history clears snapshots.",
+        "description": "Manual diagnostic addresses take priority. Disabling history clears snapshots. Override only a verified KAON source unit. Historical readings remain unchanged.",
         "data": {
           "timeline": "Network history · 7 days, up to 256 changes",
           "notify_new": "Notify about new untrusted devices",
-          "follow": "Track empty diagnostic fields by MAC"
+          "follow": "Track empty diagnostic fields by MAC",
+          "modem_unit": "KAON · Source temperature unit"
         }
       }
     },
@@ -645,7 +648,8 @@
       "nvr_auth": "Login or access denied.",
       "nvr_model": "Expected DS-7108NI-Q1.",
       "nvr_pin": "Recorder certificate changed.",
-      "nvr_mapping": "Check cameras and distinct LAN addresses."
+      "nvr_mapping": "Check cameras and distinct LAN addresses.",
+      "invalid_target": "Check name, private IPv4 address and optional port (1–65535). Up to 8 unique names."
     },
     "abort": {
       "already_configured": "This modem or IP is already configured. Remove the old entry first.",

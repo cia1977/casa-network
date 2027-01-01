@@ -76,6 +76,10 @@ async def async_setup_entry(hass, entry):
         else:
             persistent_notification.async_dismiss(hass,uid_health)
     health=Health(entry.data,Store(hass,1,f"casa_network.health_{entry.entry_id}",private=True),notify_health)
+    def recovered(names):
+        persistent_notification.async_create(hass,"Ismét elérhető · "+", ".join(names),
+            title="Casa Network · Helyreállás",notification_id=uid_health+"_restored")
+    health.recovered=recovered
     await health.load()
     entry.runtime_data["health"]=health
     if not health.opts.get("alerts"):

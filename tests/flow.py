@@ -102,6 +102,12 @@ async def check():
     await check_menu()
     result=await f.async_step_health({"enabled":True,"nas":"192.168.1.10","nas_port":"29000"})
     assert result["data_updates"]["health"]["nas_port"]==29000
+    result=await f.async_step_health({"enabled":True,"custom":"TV=192.168.1.20:443"})
+    assert result["data_updates"]["health"]["custom"].startswith("TV=")
+    result=await f.async_step_health({"enabled":True,"custom":"Test=1.1.1.1"})
+    assert result["errors"]["custom"]=="invalid_target"
+    result=await f.async_step_advanced_menu({"modem_unit":"f"})
+    assert result["data_updates"]["insights"]["modem_unit"]=="f"
     assert isinstance(f.async_get_options_flow(overview),Sources)
     menu=await f.async_step_user()
     assert 'overview' not in menu['menu_options'] and 'manual' in menu['menu_options']

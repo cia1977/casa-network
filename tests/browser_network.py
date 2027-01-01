@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.11.2.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.12.0.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -342,6 +342,7 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel'), ws=p.h.callWS;
       p.h.callWS=async q=>q.type==='casa_network/health'?{
         time:Date.now()/1000,enabled:true,public:true,alerts:true,
+        checks:{Router:{bins:[[3600,4,3]],events:[{start:600,end:780}]}},
         rows:{Router:{ok:true,ms:1,jitter:0,loss:0,ip:'192.168.1.1'}},
         hours:{[Math.floor(Date.now()/3600000)]:{Internet:[3,2,0,0,0,0,0,0],Router:[3,3,3,3,0,3,0,3]}},
         clients:[{name:'Phone <img>',drops:3,moves:1,node:'Deco'}],wifi:{'Vendég':false},
@@ -353,6 +354,11 @@ with sync_playwright() as pw:
     pdf=export.value.path().read_bytes()
     assert pdf.startswith(b"%PDF-1.4") and pdf.endswith(b"%%EOF\n")
     assert page.locator('.health-grid [data-copy]').count()==1
+    assert "75%" in page.locator(".health-grid").inner_text()
+    page.locator('[data-check="Router"]').click(timeout=3000)
+    assert "3 perc" in page.locator(".check-details").inner_text()
+    page.locator('[data-check="Router"]').click(timeout=3000)
+    assert not page.locator(".check-details").count()
     assert page.locator('.quality-grid .barpair').count()==48
     assert page.locator('.match-info img').count()==0
     assert '66,67%' in page.locator('.quality-grid').inner_text()

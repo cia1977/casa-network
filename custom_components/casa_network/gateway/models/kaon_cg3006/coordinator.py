@@ -25,7 +25,12 @@ class KaonCoordinator(DataUpdateCoordinator):
         if self.entry.options.get(CONF_RESET_PENDING):
             raise safe_error(UpdateFailed,"modem factory reset pending; use the Reconnect options after reset",reason="maintenance_pending")
         try:
-            return await self.hass.async_add_executor_job(self.client.poll)
+            from ....modem_units import normalize
+            data=await self.hass.async_add_executor_job(self.client.poll)
+            mode=next((e.data.get("insights",{}).get("modem_unit","auto")
+                       for e in self.hass.config_entries.async_entries(DOMAIN)
+                       if "modem_model" not in e.data),"auto")
+            return normalize(data,mode,"temperature")
         except AuthenticationError as err:
             raise safe_error(ConfigEntryAuthFailed,"modem authentication failed",err) from None
         except KaonError as err:

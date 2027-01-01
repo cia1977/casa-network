@@ -61,6 +61,8 @@ class Direct(CoordinatorEntity):
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data or {}
+        if self.key=="modem_temp":
+            return {"temp_source":data.get("temp_source"),"temp_mode":data.get("temp_mode","auto")}
         if self.key in ("ds_count", "us_count"):
             return {"channels": data.get("down_rows" if self.key == "ds_count" else "up_rows", [])}
         if self.key == "errors":
@@ -82,12 +84,15 @@ UNITS.update(ds="dBmV",ds_max="dBmV",us="dBmV",us_min="dBmV",snr="dB",modem_temp
 
 class ModemPoller(DataUpdateCoordinator):
     def __init__(self, hass, entry):
+        self.unit_mode=entry.data.get("insights",{}).get("modem_unit","auto")
         self.client = Modem(entry.data["cg3006"])
         super().__init__(hass, logging.getLogger(__name__), name="Casa Network CG3006",
                          config_entry=entry, update_interval=timedelta(seconds=entry.data["cg3006"]["interval"]))
 
     async def _async_update_data(self):
         try:
-            return {**await self.client.sample(), "cm_status":"ok"}
+            from .modem_units import normalize
+            data=normalize(await self.client.sample(),self.unit_mode,"modem_temp")
+            return {**data, "cm_status":"ok"}
         except Failure as err:
             return {"cm_status":str(err)}

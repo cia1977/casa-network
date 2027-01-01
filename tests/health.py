@@ -85,3 +85,24 @@ for ping,tcp,problem in ((True,False,True),(False,False,True),(False,True,False)
     assert len(h.current["active"])==int(problem)
     if problem:
         assert "29000" in h.current["active"][0]
+
+parse=m["custom_targets"]
+assert parse("NAS=192.168.1.2:29000\nTV=10.0.0.10")=={"Egyedi NAS":("192.168.1.2",29000),"Egyedi TV":("10.0.0.10",None)}
+for bad in ("A=8.8.8.8","A=127.0.0.1","A=192.168.1.1:0","A=192.168.1.1:65536","A=10.0.0.5\na=10.0.0.6","X=<b>"):
+    try:parse(bad)
+    except ValueError:pass
+    else:raise AssertionError(bad)
+out=[]
+h=Health(cfg,MagicMock(),alerts.append)
+h.recovered=out.append
+for t,ok in enumerate([False,False,False,True,True,None,False,None,True]):
+    sample(3600+60*t,True,True,DSC={"ok":ok})
+assert out==[["DSC"]]
+record=h.checks(4080)["DSC"]
+assert record["bins"]==[[3600,7,3]] and record["events"]==[{"start":3960,"end":None},{"start":3600,"end":3780}]
+assert not h.checks(4080+86400)["DSC"]["bins"]
+norm=runpy.run_path(str(base/"modem_units.py"))["normalize"]
+for unit,expected in [("auto",79),("f",26.1),("c",79)]:
+    assert norm({"temp_raw":79,"temperature":79},unit,"temperature")["temperature"]==expected
+assert norm({"temp_raw":79,"modem_temp":26.1},"f","modem_temp")["modem_temp"]==26.1
+print("OK: manual units, outage intervals, recovery, custom LAN targets")
