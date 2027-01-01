@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.12.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.13.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -150,7 +150,7 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{
       const p=document.querySelector('casa-network-panel');
       p.h.states={};
-      p.inventory.deco={mac:'02:11:22:33:44:77',ip:'192.168.1.70',model:'M4R',members:{
+      p.inventory.direct=true;p.inventory.deco={mac:'02:11:22:33:44:77',ip:'192.168.1.70',model:'M4R',members:{
        '02:11:22:33:44:99':{ip:'192.168.1.99',name:'Telefon',band:'Wi-Fi 2,4 GHz'}}};
       p.draw();
     }""")
@@ -160,7 +160,7 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.inventory.deco={error:'deco_pin'};p.draw()}""")
     assert 'tanúsítványa megváltozott' in page.locator('.topology').inner_text()
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
-      p.inventory.deco={mac:'02:11:22:33:44:77',ip:'192.168.1.70',model:'M4R',members:{
+      p.inventory.direct=true;p.inventory.deco={mac:'02:11:22:33:44:77',ip:'192.168.1.70',model:'M4R',members:{
         '02:11:22:33:44:99':{ip:'192.168.1.99',name:'Telefon',band:'Wi-Fi 5 GHz'}}};
       p.acceptBook({switch_id:'default',book:{revision:0,links:{},labels:{},profiles:{},events:[
        {kind:'new',at:1000,mac:'02:11:22:33:44:99',name:'Telefon'}]}});
@@ -179,12 +179,15 @@ with sync_playwright() as pw:
     assert page.locator('.leaves').first.is_visible()
     page.locator('.filters [data-group=""]').click()
     page.locator('[data-profile="02:11:22:33:44:99"]').click(timeout=4000)
-    page.locator('dialog input').fill('Nappali <img>')
+    page.locator('dialog input[name=watch]').check(timeout=3500)
+    page.locator('dialog input[name=alias]').fill('Nappali <img>')
     page.locator('dialog select').select_option('cellphone')
     page.locator('dialog button[value="save"]').click()
     page.locator('.tree .twig').filter(has_text='Nappali <img>').wait_for(state='visible',timeout=4000)
     assert 'Nappali <img>' in page.locator('.tree').inner_text()
     assert page.locator('.tree img').count()==0
+    assert page.locator('[data-watch-edit]').count()==1
+    assert page.locator('[data-watch-edit] img').count()==0
     for width in [390,768,1440]:
         page.set_viewport_size(dict(width=width,height=850))
         assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=width

@@ -6,7 +6,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .tplink import Ports
-from .network_book import Book
+from .network_book import Book, LinkWatch
 from .identity import inventory_names
 from homeassistant.helpers.storage import Store
 from . import gateway
@@ -112,6 +112,31 @@ async def async_setup_entry(hass, entry):
         entry.async_on_unload(async_track_time_interval(hass, recorder.refresh, timedelta(seconds=60)))
         hass.async_create_task(recorder.refresh())
     if poller:
+        from homeassistant.components import persistent_notification
+        from html import escape
+        def link_notify(mac, name):
+            uid = f"casa_network_link_{entry.entry_id}_{mac.replace(':','')}"
+            if name is None:
+                persistent_notification.async_dismiss(hass,uid)
+                return
+            safe = escape(str(name)[:64]).replace("`","")
+            persistent_notification.async_create(hass,
+                f"Az SRM három egymást követő méréskor offline állapotot jelzett.\n\n`{safe}`",
+                title="Casa Network · Hálózati kapcsolat",notification_id=uid)
+        watch = LinkWatch(link_notify)
+        entry.runtime_data["link_watch"] = watch
+        @callback
+        def observe_links():
+            monitor = entry.runtime_data.get("deco")
+            rows = poller.router.inventory if poller.last_update_success and not poller.failure else None
+            watch.observe(book.data["profiles"],rows,monitor.data if monitor else None)
+        entry.async_on_unload(poller.async_add_listener(observe_links))
+        watch.sync(book.data["profiles"])
+        @callback
+        def clear_links():
+            watch.sync({})
+        entry.async_on_unload(clear_links)
+
         async def sample_map(_now=None):
             monitor = entry.runtime_data.get("deco")
             rows = poller.router.inventory if poller.last_update_success and not poller.failure else None
@@ -161,6 +186,8 @@ async def ws_edit_book(hass, connection, msg):
                 result = await runtime["book"].edit(msg["revision"], msg["payload"])
             except ValueError:
                 break
+            if watch := runtime.get("link_watch"):
+                watch.sync(result["profiles"])
             connection.send_result(msg["id"], result)
             return
     connection.send_error(msg["id"], "invalid_map", "Invalid or changed map")
@@ -215,6 +242,7 @@ def ws_inventory(hass, connection, msg):
             "nvr": decorate(hass,runtime["nvr"],devices,names["known"]) if runtime.get("nvr") else None,
             "media": runtime["media"].view() if runtime.get("media") else {},
             **names,
+            "watch": runtime["link_watch"].states.copy() if runtime.get("link_watch") else {},
             "router": poller.router.identity if poller else None,
             "devices": devices, "direct": bool(poller), "book": runtime["book"].view(), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,

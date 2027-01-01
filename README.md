@@ -120,3 +120,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Synology uplink és kaputelefon élőkép](notes/v0.8.11.md) · Portkijelzés és kamera kiválasztása.
 
 [Portjelző fények és csomagforgalom](notes/v0.8.12.md) · Switch és Térkép.
+
+[Kapcsolatfigyelés](notes/v0.8.13.md) · Választható értesítés hálózati kiesésről.

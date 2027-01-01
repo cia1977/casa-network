@@ -5,7 +5,7 @@ from time import time
 
 MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 ICONS = {"lan", "cellphone", "laptop", "server", "camera", "television", "printer",
-         "robot-vacuum", "speaker", "access-point", "home-assistant", "lightbulb"}
+         "robot-vacuum", "speaker", "access-point", "home-assistant", "lightbulb", "shield-home"}
 
 
 def valid_mac(value):
@@ -27,6 +27,10 @@ def clean(payload):
                 if not isinstance(name, str) or len(name)>48 or not isinstance(icon,str) or icon not in ICONS:
                     raise ValueError
                 out[key] = {"name": name.strip(), "icon": icon}
+                if type(value.get("watch",False)) is not bool:
+                    raise ValueError
+                if value.get("watch"):
+                    out[key]["watch"] = True
                 continue
             if key not in {str(n) for n in range(1,25)}:
                 raise ValueError
@@ -122,3 +126,40 @@ class Book:
                 await self.store.async_save(updated)
                 self.data = updated
             self.previous = current
+
+
+class LinkWatch:
+    """Only explicit offline observations count. Unknown is not a disconnect."""
+    def __init__(self, notify):
+        self.notify = notify
+        self.states = {}
+        self.alerts = set()
+
+    def sync(self, profiles):
+        enabled = {m for m,p in profiles.items() if p.get("watch") is True}
+        for mac in self.states.keys() - enabled:
+            self.states.pop(mac)
+            if mac in self.alerts:
+                self.alerts.remove(mac)
+                self.notify(mac, None)
+        for mac in enabled:
+            self.states.setdefault(mac, {"online":None,"count":0})
+
+    def observe(self, profiles, rows, deco):
+        self.sync(profiles)
+        by_mac = {d["mac"]:d for d in rows or []}
+        for mac, previous in self.states.items():
+            row = by_mac.get(mac,{})
+            online = row.get("online")
+            if deco and mac in deco.get("members",{}):
+                online = True
+            elif online is False and deco is not None and not deco.get("mac"):
+                online = None
+            count = min(3, previous["count"]+1) if online is False else 0
+            self.states[mac] = {"online":online, "count":count}
+            if count == 3 and mac not in self.alerts:
+                self.alerts.add(mac)
+                self.notify(mac, profiles[mac].get("name") or row.get("name") or "Hálózati eszköz")
+            elif online is True and mac in self.alerts:
+                self.alerts.remove(mac)
+                self.notify(mac, None)

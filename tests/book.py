@@ -68,3 +68,32 @@ async def uplink():
     b.adopt_router_label()
     assert b.view()["links"]["24"]==other
 asyncio.run(uplink())
+
+async def watch_test():
+    Watch=runpy.run_path(str(Path(__file__).resolve().parents[1]/"custom_components/casa_network/network_book.py"))["LinkWatch"]
+    events=[]
+    watch=Watch(lambda m,n:events.append((m,n)))
+    mac="02:00:00:00:00:0A"
+    book=Book(AsyncMock())
+    state=await book.edit(0,dict(links={},labels={},profiles={mac:dict(name="Teszt",icon="shield-home",watch=True)}))
+    profiles=state["profiles"]
+    offline=[dict(mac=mac,online=False)]
+    for missing in (None,[],[dict(mac="unknown",online=True)]):
+        for rows in (offline,offline,missing):
+            watch.observe(profiles,rows,None)
+        assert not events and watch.states[mac]["online"] is None
+    for _ in range(4):
+        watch.observe(profiles,offline,{"error":"deco_connect"})
+    assert not events
+    for _ in range(5):
+        watch.observe(profiles,offline,None)
+    assert events==[(mac,"Teszt")]
+    watch.observe(profiles,None,None)
+    assert len(events)==1
+    watch.observe(profiles,offline,dict(mac="unit",members={mac:{}}))
+    assert events[-1]==(mac,None)
+    for _ in range(3):
+        watch.observe(profiles,offline,None)
+    watch.sync({})
+    assert events==[(mac,"Teszt"),(mac,None)]*2 and not watch.states
+asyncio.run(watch_test())
