@@ -202,6 +202,74 @@ def summarize(row, history):
     return item
 
 
+def rx_port(row):
+    """Read unique inbound evidence, including stored 0.8.17 samples."""
+    if row.get("reason") not in ("match", "partial", "noise", "absent"):
+        return None
+    ports = [d["port"] for d in row.get("diagnostics", []) if d.get("rx_ok")]
+    if len(ports) != 1:
+        return None
+    port = ports[0]
+    if any(d.get("tx_ok") and d["port"] != port for d in row["diagnostics"]):
+        return None
+    return port
+
+
+def review(row, history):
+    item = summarize(row, history)
+    if item.get("port") or item.get("reason") == "conflict":
+        return item
+    busy = row.get("evidence") == "busy"
+    port = row.get("hint") if busy else rx_port(row)
+    if not port:
+        return item
+    votes = set()
+    for prev in history:
+        votes.update(v for v in (prev.get("port"), prev.get("hint"), rx_port(prev)) if v)
+    if votes - {port}:
+        item.update(reason="conflict", hint=port)
+    elif busy:
+        item.update(review=port, basis="busy")
+    else:
+        count = sum(rx_port(prev) == port for prev in history)
+        item.update(rx=port, hits=count)
+        if count >= 2:
+            item.update(review=port, basis="rx")
+    return item
+
+
+def group_reviews(rows, doors, book, clients):
+    """Keep proposals requiring a human decision separate from bulk saves."""
+    by_port = {}
+    for row in rows:
+        number = row.get("port") or row.get("rx") or row.get("review")
+        if number:
+            by_port.setdefault(str(number), []).append(row)
+    by_mac = {c["mac"]:c.get("ip") for c in clients or [] if c.get("online",True)}
+    for key, group in by_port.items():
+        linked = book["links"].get(key)
+        members = [linked, *book.get("branches",{}).get(key,[])]
+        known_door = any(by_mac.get(mac) in doors for mac in members)
+        label = book.get("labels",{}).get(key,"").casefold()
+        peers = [r for r in group if r.get("basis") != "busy"]
+        pair = (len(peers) == 2 and "hikvision" in label and "poe" in label)
+        for row in group:
+            if row.get("basis") == "busy":
+                if linked or len(group) > 1:
+                    row.pop("review",None)
+                continue
+            if pair or (row["ip"] in doors and
+                        (known_door or any(p is not row and p["ip"] in doors for p in peers))):
+                row["shared"] = True
+                if row.get("rx") and not row.get("review"):
+                    row.update(review=int(key),basis="shared")
+        # A mixed pair must be presented together, outside the bulk action.
+        if any(r.get("shared") and r.get("review") for r in peers):
+            for row in peers:
+                if row.get("shared") and row.get("port"):
+                    row.update(review=row.pop("port"),basis="shared")
+
+
 def compare(samples, reserved):
     return analyse(samples, reserved).get("port")
 
@@ -214,6 +282,7 @@ async def echo(ip,count):
 
 class PortTest:
     def __init__(self, switch, book, exclude, read, store=None):
+        self.doors = set()
         self.store = store
         self.history = []
         self.switch,self.book,self.exclude,self.read=switch,book,exclude,read
@@ -266,6 +335,25 @@ class PortTest:
         if self.job:
             self.job.cancel()
 
+    def after_save(self, before, after):
+        # Keep unrelated fresh results usable after accepting one proposal.
+        if self.status.get("state") != "done" or self.status.get("revision") != before["revision"]:
+            return
+        def owners(book):
+            return {mac:key for key,primary in book["links"].items()
+                    for mac in [primary,*book.get("branches",{}).get(key,[])]}
+        old, new = owners(before), owners(after)
+        if not old.items() <= new.items() or old == new:
+            return
+        offered = set()
+        for row in self.status["results"]:
+            item = review(row, self.recent(row))
+            number = item.get("port") or item.get("review") or item.get("rx")
+            if number:
+                offered.add((item["mac"],str(number)))
+        if (new.items()-old.items()) <= offered:
+            self.status["revision"] = after["revision"]
+
     def view(self):
         result=dict(self.status)
         if result.get("finished") and monotonic()-result["finished"]>900:
@@ -280,7 +368,9 @@ class PortTest:
             result["state"] = "changed"
         for row in current:
             history = self.recent(row)
-            result["results"].append(summarize(row,history) if result["state"] == "done" else row)
+            result["results"].append(review(row,history) if result["state"] == "done" else row)
+        if result["state"] == "done":
+            group_reviews(result["results"],self.doors,self.book.data,self.switch.clients())
         if result["state"] == "idle":
             latest = {r["mac"]: r for r in self.history if valid.get(r["ip"]) == r["mac"]}
             if latest:

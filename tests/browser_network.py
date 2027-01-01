@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.17.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.18.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -281,6 +281,31 @@ with sync_playwright() as pw:
         return !p.saving&&p.book.links[22]==='02:10:20:30:40:04'&&p.book.branches[10].length===2}""",timeout=4000)
     assert page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
         return p.members(10).length===3&&!p.owner('02:10:20:30:40:05')&&p.links[24]==='router'}""")
+    page.evaluate("""()=>{
+      const p=document.querySelector('casa-network-panel');
+      const more=[6,7,8,9].map(n=>({ip:'192.168.10.'+n,mac:'02:10:20:30:40:0'+n,online:true,name:'Endpoint '+n}));
+      p.ports.clients.push(...more);
+      for(const i of [9,11,23])p.ports.ports[i-1].speed=100;
+      p.ports.test={state:'done',revision:p.book.revision,remaining:4,results:[
+        {...more[0],review:11,shared:true,basis:'shared',reason:'partial',diagnostics:[{port:11,rx:[1],tx:[1]}]},
+        {...more[1],review:11,shared:true,basis:'rx',reason:'partial'},
+        {...more[2],review:9,reason:'noise',hint:9,evidence:'busy',basis:'busy'},
+        {...more[3],review:23,reason:'partial',basis:'rx'}]};
+      p.draw()
+    }""")
+    assert page.locator('[data-confirm-port]').count()==0
+    assert page.locator('[data-review-port]').count()==3
+    assert page.locator('details[open] [data-fold^="test-"]').count()==0
+    page.once('dialog',lambda dialog:dialog.dismiss())
+    page.locator('[data-review-port="9"]').click(timeout=4000)
+    assert page.evaluate("!document.querySelector('casa-network-panel').links[9]")
+    for port in (11,9,23):
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.locator(f'[data-review-port="{port}"]').click(timeout=4000)
+        page.wait_for_function("""n=>{const p=document.querySelector('casa-network-panel');return !p.saving&&!!p.book.links[n]}""",arg=port,timeout=4000)
+    assert page.evaluate("document.querySelector('casa-network-panel').members(11).length")==2
+    assert page.locator('[data-port="11"] .port-icon').get_attribute('icon')=='mdi:switch'
+    assert page.locator('[data-port="24"] .port-icon').get_attribute('icon')=='mdi:router-network'
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.ports.test.state='archive';p.draw()}""")
     assert page.locator('[data-confirm-port]').count()==0
     page.evaluate("""async()=>{const p=document.querySelector('casa-network-panel');

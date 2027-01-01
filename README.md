@@ -130,3 +130,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Portteszt közös háttérforgalom szűrésével](notes/v0.8.16.md) · Részleges találatok portszámmal.
 
 [Több mérés és közös ágak](notes/v0.8.17.md) · Egyezési szintek, forgalmas portok, helyi előzmények és együttes mentés.
+
+[Külön jóváhagyható porttippek](notes/v0.8.18.md) · Ismétlődő RX-minták, kaputelefonok, kizárásos tippek és portikonok.

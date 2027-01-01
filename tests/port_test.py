@@ -105,6 +105,44 @@ for weak in (
     assert summarize(weak,[weak,weak])["port"]==10
     assert summarize(weak,[dict(port=9),weak])["reason"]=="conflict"
 
+review=lib["review"]
+group=lib["group_reviews"]
+def inbound(port, device):
+    return dict(reason="partial",mac=device["mac"],ip=device["ip"],
+                diagnostics=[dict(port=port,rx_ok=True,tx_ok=False)])
+one=inbound(10,rows[1])
+two=inbound(10,rows[2])
+assert "review" not in review(one,[one])
+again=review(one,[one,one])
+assert again["review"]==10 and again["basis"]=="rx" and "port" not in again
+other=inbound(11,rows[1])
+assert "review" not in review(one,[other,one,one])
+outbound=dict(one,diagnostics=[dict(port=10,tx_ok=True,rx_ok=False)])
+assert "review" not in review(outbound,[outbound,outbound])
+dupe=dict(one,diagnostics=one["diagnostics"]+other["diagnostics"])
+assert "review" not in review(dupe,[dupe,dupe])
+assert review(video,[video,video])["basis"]=="busy"
+doors={one["ip"],two["ip"]}
+pair=[review(one,[one]),review(two,[two])]
+group(pair,doors,cfg,rows)
+assert all(x.get("shared") and x["review"]==10 for x in pair)
+mixed=[dict(one,reason="match",port=10),review(two,[two])]
+group(mixed,doors,cfg,rows)
+assert all(x.get("review")==10 and not x.get("port") for x in mixed)
+single=[review(two,[two])]
+group(single,doors,dict(cfg,links={"10":b}),rows)
+assert single[0]["review"]==10
+split=[review(other,[other]),review(two,[two])]
+group(split,doors,cfg,rows)
+assert not any("review" in x for x in split)
+saved=lib["PortTest"](None,None,None,None)
+saved.history=[one,one,two]
+saved.status=dict(state="done",revision=1,results=[one,two])
+saved.after_save(dict(cfg,revision=1),dict(cfg,links={**cfg["links"],"11":b},revision=2))
+assert saved.status["revision"]==1
+saved.after_save(dict(cfg,revision=1),dict(cfg,links={**cfg["links"],"10":b},branches={"10":[c]},revision=2))
+assert saved.status["revision"]==2
+
 async def main():
     store=AsyncMock()
     book=Book(store)

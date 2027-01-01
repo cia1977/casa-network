@@ -189,6 +189,8 @@ async def async_setup_entry(hass, entry):
                 return skip
             history = Store(hass, 1, f"casa_network.port_tests_{entry.entry_id}", private=True)
             test = PortTest(ports,book,excluded,read_ports,history)
+            if recorder := entry.runtime_data.get("nvr"):
+                test.doors = set(recorder.cfg.get("doors") or [])
             await test.load()
             entry.runtime_data["port_test"] = test
         entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=60)))
@@ -207,9 +209,12 @@ async def ws_edit_book(hass, connection, msg):
         runtime = getattr(entry, "runtime_data", None)
         if entry.entry_id == msg["entry_id"] and isinstance(runtime,dict) and runtime.get("book"):
             try:
+                before = runtime["book"].view()
                 result = await runtime["book"].edit(msg["revision"], msg["payload"])
             except ValueError:
                 break
+            if test := runtime.get("port_test"):
+                test.after_save(before, result)
             if watch := runtime.get("link_watch"):
                 watch.sync(result["profiles"])
             connection.send_result(msg["id"], result)
