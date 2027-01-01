@@ -394,7 +394,7 @@
       },
       "deco_login": {
         "title": "Deco · admin",
-        "description": "Cím: {host} · SHA-256: {pin}\n\nEllenőrizd az ujjlenyomatot a böngészőben. A tulajdonosi belépés kijelentkeztetheti a mobilalkalmazást. A jelszót a Home Assistant helyben tárolja, mentésbe is kerülhet. A klienslista kétpercenként frissül.",
+        "description": "Cím: {host} · SHA-256: {pin}\n\nEllenőrizd az ujjlenyomatot a böngészőben. A tulajdonosi belépés kijelentkeztetheti a mobilalkalmazást. A jelszót a Home Assistant helyben tárolja, mentésbe is kerülhet. A klienslista percenként frissül.",
         "data": {
           "password": "Deco tulajdonosi jelszó",
           "confirm": "Ellenőriztem az ujjlenyomatot és engedélyezem a belépést"

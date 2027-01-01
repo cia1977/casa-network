@@ -178,7 +178,7 @@ class TrafficMatch:
         previous = self.previous
         self.previous = (ports, now)
         self.state = "collecting"
-        if not previous or not 60 <= now - previous[1] <= 180:
+        if not previous or not 40 <= now - previous[1] <= 180:
             self.samples.clear()
             return
         old, stamp = previous

@@ -89,3 +89,9 @@ assert not simulate(True).results and not simulate(flat=True).results
 m.observe([],None,1560)
 assert not m.results and m.state=="missing"
 print("OK: existing connections, no duplicates, stale data and flat traffic")
+
+# One-minute intervals with timer jitter should not restart collection.
+m = lib["TrafficMatch"]()
+for i in range(13):
+    m.observe([dict(port=1,tx=i*50,rx=i*25,enabled=True,speed=100)],{"a":(1,2)},i*60+(i%2)*2)
+assert m.state=="ready"

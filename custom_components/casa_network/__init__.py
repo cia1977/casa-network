@@ -6,6 +6,8 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .tplink import Ports
+from .network_book import Book
+from homeassistant.helpers.storage import Store
 from . import gateway
 from .gateway import dashboard
 from homeassistant.components import frontend, panel_custom
@@ -52,10 +54,13 @@ async def async_setup_entry(hass, entry):
                 sources[key] = item.entity_id
             else:
                 sources.pop(key, None)
-    entry.runtime_data = {"sources": sources, "poller": poller, "modem": modem}
+    book = Book(Store(hass, 1, f"casa_network.map_{entry.entry_id}", private=True))
+    await book.load()
+    entry.runtime_data = {"book": book, "sources": sources, "poller": poller, "modem": modem}
     if DOMAIN not in hass.data:
         websocket_api.async_register_command(hass, ws_meter_ids)
         websocket_api.async_register_command(hass, ws_ports)
+        websocket_api.async_register_command(hass, ws_edit_book)
         websocket_api.async_register_command(hass, ws_inventory)
         await hass.http.async_register_static_paths([
             StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
@@ -75,6 +80,12 @@ async def async_setup_entry(hass, entry):
         frontend.async_remove_panel(hass, PATH)
         raise
     await dashboard.async_overview(hass,True)
+    if poller:
+        async def sample_map(_now=None):
+            monitor = entry.runtime_data.get("deco")
+            rows = poller.router.inventory if poller.last_update_success and not poller.failure else None
+            await book.observe(rows, monitor.data if monitor else None)
+
     if entry.data.get("deco") and poller:
         from .deco import Deco
         monitor = hass.data.get("casa_network_deco_pending",{}).pop(entry.entry_id,None)
@@ -84,21 +95,44 @@ async def async_setup_entry(hass, entry):
 
         async def update_deco(_now=None):
             await monitor.refresh(hass)
+            await sample_map()
 
-        entry.async_on_unload(async_track_time_interval(hass,update_deco,timedelta(seconds=120)))
-        if not monitor.last:
-            hass.async_create_task(update_deco())
+        entry.async_on_unload(async_track_time_interval(hass,update_deco,timedelta(seconds=60)))
+        hass.async_create_task(update_deco() if not monitor.last else sample_map())
     if entry.data.get("tplink"):
         def clients():
             if poller and poller.last_update_success and not poller.failure:
-                return getattr(poller.router, "wired", None)
+                rows = getattr(poller.router, "wired", None)
+                unit = entry.runtime_data.get("deco")
+                if rows and unit:
+                    return [d for d in rows if d["mac"] not in unit.data.get("members", {})]
+                return rows
             return None
 
         ports = Ports(entry.data["tplink"], clients, poller.router.take_packets if poller else lambda: None)
         entry.runtime_data["tplink"] = ports
-        entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=120)))
+        entry.async_on_unload(async_track_time_interval(hass,ports.refresh,timedelta(seconds=60)))
         hass.async_create_task(ports.refresh())
+    if poller and not entry.data.get("deco"):
+        entry.async_on_unload(async_track_time_interval(hass, sample_map, timedelta(seconds=60)))
+        hass.async_create_task(sample_map())
     return True
+
+
+@websocket_api.websocket_command({"type":"casa_network/map_save", "entry_id":str, "revision":int, "payload":dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_edit_book(hass, connection, msg):
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        runtime = getattr(entry, "runtime_data", None)
+        if entry.entry_id == msg["entry_id"] and isinstance(runtime,dict) and runtime.get("book"):
+            try:
+                result = await runtime["book"].edit(msg["revision"], msg["payload"])
+            except ValueError:
+                break
+            connection.send_result(msg["id"], result)
+            return
+    connection.send_error(msg["id"], "invalid_map", "Invalid or changed map")
 
 
 @websocket_api.websocket_command({"type": "casa_network/meter_ids"})
@@ -145,7 +179,7 @@ def ws_inventory(hass, connection, msg):
             devices = poller.router.inventory
         connection.send_result(msg["id"], {
             "deco": runtime["deco"].data if runtime.get("deco") else None,
-            "devices": devices, "direct": bool(poller), "switch_id": entry.entry_id,
+            "devices": devices, "direct": bool(poller), "book": runtime["book"].view(), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,
         })
         return
@@ -165,14 +199,14 @@ def ws_ports(hass,connection,msg):
             links = switch.discovery.suggestions(clients, now)
             poller = runtime.get("poller")
             reason = poller.router.packet_status if poller else "starting"
-            if reason == "ok" and not poller.router.packet_samples and entry.data["srm"]["interval"] >= 120:
+            if reason == "ok" and not poller.router.packet_samples and entry.data["srm"]["interval"] > 60:
                 reason = "slow"
             connection.send_result(msg["id"], {**switch.snapshot,
                 "deco": runtime["deco"].data if runtime.get("deco") else None,
                 "traffic": dict(state=switch.match.state, reason=reason, count=len(switch.match.samples),
                                 minimum=switch.match.minimum),
                 "suggestions": switch.match.combine(links, clients, now),
-                "clients": clients, "switch_id": entry.entry_id})
+                "clients": clients, "book": runtime["book"].view(), "switch_id": entry.entry_id})
             return
     connection.send_result(msg["id"],{})
 
@@ -194,3 +228,5 @@ async def async_unload_entry(hass, entry):
 async def async_remove_entry(hass, entry):
     if "modem_model" in entry.data:
         await gateway.async_remove_entry(hass, entry)
+    else:
+        await Store(hass, 1, f"casa_network.map_{entry.entry_id}", private=True).async_remove()

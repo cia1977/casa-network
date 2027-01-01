@@ -394,7 +394,7 @@
       },
       "deco_login": {
         "title": "Deco · admin",
-        "description": "Host: {host} · SHA-256: {pin}\n\nVerify the fingerprint in your browser. Owner login may sign out the mobile app. HA stores the password locally and in backups. Clients refresh every two minutes.",
+        "description": "Host: {host} · SHA-256: {pin}\n\nVerify the fingerprint in your browser. Owner login may sign out the mobile app. HA stores the password locally and in backups. Clients refresh every minute.",
         "data": {
           "password": "Deco owner password",
           "confirm": "I verified the fingerprint and approve login"
