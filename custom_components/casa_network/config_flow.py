@@ -111,7 +111,7 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
         runtime=getattr(entry,"runtime_data",None) or {}
         router=getattr(runtime.get("poller"),"router",None)
         suggested=doors(getattr(router,"inventory",None),saved["host"])
-        ips=saved.get("doors",suggested)+["",""]
+        ips=(saved.get("doors") or suggested)+["",""]
         mapping=saved.get("cameras",cameras(self.hass))
         watched=saved.get("watch",getattr(runtime.get("nvr"),"data",{}).get("watched",[]))
         errors={}
@@ -120,6 +120,12 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
                 units=[address(user_input[k].strip()) for k in ("door1","door2") if user_input.get(k,"").strip()]
                 if len(set(units))!=len(units) or saved["host"] in units:
                     raise ValueError
+                door_cameras={}
+                for i in (1,2):
+                    if entity:=user_input.get(f"door_cam{i}"):
+                        if not entity.startswith("camera.") or not self.hass.states.get(entity):
+                            raise ValueError
+                        door_cameras[address(user_input.get(f"door{i}","").strip())]=entity
                 cams={str(i):user_input[f"cam{i}"] for i in range(1,9) if user_input.get(f"cam{i}")}
                 if any(not v.startswith("camera.") or not self.hass.states.get(v) for v in cams.values()):
                     raise ValueError
@@ -127,13 +133,17 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
             except (ValueError,DecoFailure):
                 errors["base"]="nvr_mapping"
             else:
-                cfg=dict(saved,doors=units,cameras=cams,watch=watch,overwrite=user_input["overwrite"],
+                cfg=dict(saved,doors=units,door_cameras=door_cameras,cameras=cams,watch=watch,overwrite=user_input["overwrite"],
                          continuous=user_input["continuous"])
                 return self.async_update_reload_and_abort(entry,data_updates={"nvr":cfg})
         fields={
             vol.Required("overwrite",default=saved.get("overwrite",False)):bool,
             vol.Required("continuous",default=saved.get("continuous",False)):bool,
             vol.Optional("door1",default=ips[0]):str,vol.Optional("door2",default=ips[1]):str}
+        for i in (1,2):
+            value=saved.get("door_cameras",{}).get(ips[i-1])
+            key=vol.Optional(f"door_cam{i}",default=value) if value else vol.Optional(f"door_cam{i}")
+            fields[key]=EntitySelector(EntitySelectorConfig(domain="camera"))
         for i in range(1,9):
             fields[vol.Required(f"watch{i}",default=i in watched)]=bool
             value=mapping.get(str(i))

@@ -436,6 +436,8 @@
           "continuous": "Folyamatos felvételt várok minden figyelt csatornán",
           "door1": "Kaputelefon 1 · IPv4",
           "door2": "Kaputelefon 2 · IPv4",
+          "door_cam1": "Kaputelefon 1 · Élőkép",
+          "door_cam2": "Kaputelefon 2 · Élőkép",
           "watch1": "1. csatorna figyelése",
           "cam1": "1. csatorna élőképe",
           "watch2": "2. csatorna figyelése",

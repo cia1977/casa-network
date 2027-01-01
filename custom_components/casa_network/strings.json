@@ -436,6 +436,8 @@
           "continuous": "Expect continuous recording on all monitored channels",
           "door1": "Intercom 1 · IPv4",
           "door2": "Intercom 2 · IPv4",
+          "door_cam1": "Intercom 1 · Live view",
+          "door_cam2": "Intercom 2 · Live view",
           "watch1": "Monitor channel 1",
           "cam1": "Live view 1",
           "watch2": "Monitor channel 2",

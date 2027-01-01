@@ -116,3 +116,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Automatikus médiaeszköz-felismerés](notes/v0.8.9.md) · Google Cast, AirPlay és RAOP a hálózati térképen.
 
 [Automatikus eszközazonosítás](notes/v0.8.10.md) · Switch, NVR, Deco, kaputelefon és a Home Assistant eszközei.
+
+[Synology uplink és kaputelefon élőkép](notes/v0.8.11.md) · Portkijelzés és kamera kiválasztása.

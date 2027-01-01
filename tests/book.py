@@ -45,3 +45,26 @@ root=Path(__file__).resolve().parents[1]/"custom_components/casa_network"
 module=ast.parse((root/"__init__.py").read_text())
 intervals=[ast.unparse(c) for c in ast.walk(module) if isinstance(c,ast.Call) and ast.unparse(c.func)=="async_track_time_interval"]
 assert len(intervals)==4 and any("recorder.refresh" in v for v in intervals) and all("seconds=60" in value for value in intervals)
+
+async def uplink():
+    store=AsyncMock()
+    b=Book(store)
+    other="02:00:00:00:00:01"
+    b.data.update(links={"12":other},labels={"24":"Synology Router"})
+    b.adopt_router_label()
+    assert b.view()["links"]=={"12":other,"24":"router"}
+    try:
+        await b.edit(0,dict(b.view(),links={"1":"router","2":"router"}))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError
+    await b.edit(0,dict(b.view(),links={"12":other,"10":"router"},router_model="RT6600ax"))
+    assert b.view()["links"]["10"]=="router"
+    await b.edit(1,dict(b.view(),links={"12":other}))
+    b.adopt_router_label()
+    assert b.view()["links"]=={"12":other}
+    b.data.update(links={"24":other},router_checked=False)
+    b.adopt_router_label()
+    assert b.view()["links"]["24"]==other
+asyncio.run(uplink())

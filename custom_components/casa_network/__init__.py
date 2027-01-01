@@ -57,6 +57,8 @@ async def async_setup_entry(hass, entry):
                 sources.pop(key, None)
     book = Book(Store(hass, 1, f"casa_network.map_{entry.entry_id}", private=True))
     await book.load()
+    if poller and entry.data.get("tplink"):
+        book.adopt_router_label()
     entry.runtime_data = {"book": book, "sources": sources, "poller": poller, "modem": modem}
     if DOMAIN not in hass.data:
         websocket_api.async_register_command(hass, ws_meter_ids)
@@ -207,11 +209,13 @@ def ws_inventory(hass, connection, msg):
         if poller and poller.last_update_success and not poller.failure:
             devices = poller.router.inventory
         from .nvr_map import decorate
+        names = inventory_names(hass, entry, devices)
         connection.send_result(msg["id"], {
             "deco": runtime["deco"].data if runtime.get("deco") else None,
-            "nvr": decorate(hass,runtime["nvr"],devices) if runtime.get("nvr") else None,
+            "nvr": decorate(hass,runtime["nvr"],devices,names["known"]) if runtime.get("nvr") else None,
             "media": runtime["media"].view() if runtime.get("media") else {},
-            **inventory_names(hass, entry, devices),
+            **names,
+            "router": poller.router.identity if poller else None,
             "devices": devices, "direct": bool(poller), "book": runtime["book"].view(), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,
         })
@@ -243,6 +247,7 @@ def ws_ports(hass,connection,msg):
                 "suggestions": switch.match.combine(links, clients, now),
                 "media": runtime["media"].view() if runtime.get("media") else {},
                 **inventory_names(hass, entry, poller.router.inventory if clients is not None and poller else clients),
+                "router": poller.router.identity if poller else None,
                 "clients": clients, "book": runtime["book"].view(), "switch_id": entry.entry_id})
             return
     connection.send_result(msg["id"],{})

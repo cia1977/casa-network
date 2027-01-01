@@ -97,3 +97,17 @@ assert mapping["doors"](rows,rows[0]["ip"])==[r["ip"] for r in rows[1:]]
 hass=NS(states=NS(async_all=lambda domain:[NS(entity_id="camera.nvr_channel_1"),NS(entity_id="camera.network_video_recorder_2_csatorna")]))
 assert set(mapping["cameras"](hass))=={"1","2"}
 print("OK: archive metadata, watched channels, notification transitions, door suggestions")
+
+ip="192.168.10.8"
+entity="camera.192_168_10_8"
+hass.states.get=lambda key:key in (entity,"camera.entry")
+rec=NS(cfg={"host":"192.168.10.42"},data={})
+rows=[dict(ip=ip,mac="door",online=True,name="Hikvision")]
+def render_doors():
+    return mapping["decorate"](hass,rec,rows,{"door":{"name":"DS-KV8113-WME1(B)"}})["doors"]
+assert render_doors()[0]["camera"]==entity
+assert render_doors()[0]["role"]=="Kültéri egység"
+rows.append(dict(rows[0],mac="unknown"))
+assert render_doors()==[]
+rec.cfg.update(doors=[ip],door_cameras={ip:"camera.entry"})
+assert render_doors()[0]["camera"]=="camera.entry"

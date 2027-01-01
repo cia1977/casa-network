@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.10.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.11.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -19,7 +19,7 @@ with sync_playwright() as pw:
       const days=Array.from({length:30},(_,i)=>({date:'2026-12-'+String(i+1).padStart(2,'0'),avg:78.5,low:77,high:80,count:5}));
       p.panel={config:{sources:{}}};
       p.hass={user:{is_admin:true},panels:{'casa-modem':{}},states:{'sensor.m':{state:'78',attributes:{unit_of_measurement:'°C'}}},callApi:async()=>[],callWS:async q=>q.type==='casa_network/ports'?
-        {traffic:{state:"ready",count:12,minimum:12},suggestions:[{port:12,reason:"traffic",mac:"02:11:22:33:44:66"},{port:2,mac:"02:11:22:33:44:55"}],clients:[{mac:"02:11:22:33:44:55",name:"Teszt <NAS>",ip:"192.168.1.20"},{mac:"02:11:22:33:44:66",name:"Printer",ip:"192.168.1.42"}],ports:Array.from({length:24},(_,i)=>({port:i+1,speed:i%2?1000:100,enabled:true,tx:1,rx:2,tx_bad:0,rx_bad:0})),time:new Date().toISOString(),events:[]}:
+        {router:{ip:"10.0.0.1",model:"RT6600ax"},traffic:{state:"ready",count:12,minimum:12},suggestions:[{port:12,reason:"traffic",mac:"02:11:22:33:44:66"},{port:2,mac:"02:11:22:33:44:55"}],clients:[{mac:"02:11:22:33:44:55",name:"Teszt <NAS>",ip:"192.168.1.20"},{mac:"02:11:22:33:44:66",name:"Printer",ip:"192.168.1.42"}],ports:Array.from({length:24},(_,i)=>({port:i+1,speed:i%2?1000:100,enabled:true,tx:1,rx:2,tx_bad:0,rx_bad:0})),time:new Date().toISOString(),events:[]}:
         {entries:[{entry_id:'m',title:'Tesztmodem',freshness:{status:'fresh'},model_name:'KAON',model:'kaon_cg3006',thermal:{limit:80,days},entities:[{domain:'sensor',key:'temperature',entity_id:'sensor.m'}]}]}};
     }""")
     page.get_by_text("Kábelmodem",exact=True).click()
@@ -37,6 +37,9 @@ with sync_playwright() as pw:
     page.locator('[data-port="24"]').click(timeout=3000)
     assert page.locator('[data-port]').count()==24
     assert page.locator("nav button").all_text_contents()==["Áttekintés","Router","Switch","Térkép","Kábelmodem","Rendszer"]
+    page.locator('[data-assignment="24"]').select_option("router")
+    assert '10.0.0.1' in page.locator('[data-port="24"]').inner_text()
+    assert 'RT6600ax' in page.locator('[data-port="24"]').inner_text()
     page.locator('[data-assignment="24"]').select_option("02:11:22:33:44:55")
     tile=page.locator('[data-port="24"]')
     assert "192.168.1.20" in tile.inner_text()
@@ -191,13 +194,18 @@ with sync_playwright() as pw:
     page.locator('[data-more]').click()
     assert page.locator('[data-device]:visible').count()==10
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
+      p.inventory.router={ip:'10.0.0.1',model:'RT6600ax'};
+      p.links[24]='router';
+      p.h.states['camera.door']={state:'idle'};
       p.inventory.nvr={host:'192.168.1.42',model:'DS-7108NI-Q1/8P',free:0,capacity:1024,disk:'ok',overwrite:true,
-       watched:[1,2],cameras:{1:'camera.demo'},doors:[{ip:'192.168.1.50',online:true},{ip:'192.168.1.51',online:false}],
+       watched:[1,2],cameras:{1:'camera.demo'},doors:[{ip:'192.168.1.50',online:true,camera:'camera.door'},{ip:'192.168.1.51',online:false}],
        channels:Array.from({length:8},(_,i)=>({id:i+1,name:'PoE <img>',online:i===0?true:i===1?false:null}))};
       p.h.states['camera.demo']={state:'idle'};
       window.loadCardHelpers=async()=>({createCardElement:cfg=>{const el=document.createElement('div');el.textContent=cfg.entity+' '+cfg.camera_view;return el}});
       p.draw()
     }""")
+    assert 'Uplink · 24. port' in page.locator('[data-jump="24"]').first.inner_text()
+    assert '10.0.0.1' in page.locator('.spine').inner_text()
     page.locator('[data-nvr]').click(timeout=3000)
     assert page.locator('#nvr progress').evaluate('el=>el.value')==100
     assert 'Kaputelefon 2' in page.locator('#nvr').inner_text()
@@ -205,6 +213,10 @@ with sync_playwright() as pw:
     page.locator('[data-fold="spare"]').click()
     assert page.locator('.spare .twig:visible').count()==6
     page.locator('[data-fold="spare"]').click()
+    page.locator('[data-live="camera.door"]').click(timeout=4000)
+    page.locator('dialog.viewer').get_by_text('camera.door live').wait_for(timeout=3000)
+    page.locator('dialog.viewer button').click()
+    page.locator('dialog.viewer').wait_for(state="detached",timeout=3000)
     page.locator('[data-live="camera.demo"]').click()
     page.locator('dialog.viewer').get_by_text('camera.demo live').wait_for(timeout=3000)
     page.locator('dialog.viewer button').click()

@@ -125,6 +125,7 @@ class Router:
             raise Failure("address")
         if type(cfg["port"]) is not int or not 1 <= cfg["port"] <= 65535:
             raise Failure("address")
+        self.identity = {"ip":str(ip), "model":""}
         self.base = f"https://{ip}:{cfg['port']}/webapi/"
         self.name = name
         self.user = cfg["username"]
@@ -227,6 +228,12 @@ class Router:
                         data = parse(parts)
                         if not data:
                             raise Failure("no_data")
+                        for node in parts.get("ports",{}).get("nodes") or []:
+                            if node.get("node_id") not in (0,"0"):
+                                continue
+                            model = node.get("model") or node.get("model_name")
+                            if isinstance(model,str) and re.fullmatch(r"[A-Za-z0-9 ._+-]{1,32}",model):
+                                self.identity["model"] = model.strip()
                         self.wired = wired_clients(parts)
                         self.inventory = wired_clients(parts, inventory=True, seen=self.seen)
                         if len(self.seen) > 2048:

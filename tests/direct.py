@@ -46,7 +46,7 @@ assert parse({}) == {}
 payload = {
     "stats": {"cpu":{"user_load":2,"system_load":4,"other_load":1},
               "memory":{"real_usage":56},"network":[{"device":"total","rx":125000,"tx":250000}]},
-    "ports":{"nodes":[{"node_id":0,"eth_port_info":[{"port":"wp1","has_link":True,"link_speed":1000},
+    "ports":{"nodes":[{"node_id":0,"model":"RT6600ax","eth_port_info":[{"port":"wp1","has_link":True,"link_speed":1000},
                                                     {"port":"lp2","has_link":False}]}]},
     "wan":{"ipv4":{"ip":"10.0.0.3","conn_status":"normal"}},
     "devices":{"devices":[{"is_online":True,"connection":"wifi","band":"5G"},
@@ -382,6 +382,7 @@ async def main():
         assert not log
         c=client()
         assert await c.sample()==parse(payload)
+        assert c.identity=={"ip":"10.0.0.1","model":"RT6600ax"}
         assert await c.sample()==parse(payload)
         assert c.take_packets()=={}
         c.track_packets=True

@@ -31,7 +31,7 @@ def clean(payload):
             if key not in {str(n) for n in range(1,25)}:
                 raise ValueError
             if kind == "links":
-                if not valid_mac(value) or value in out.values():
+                if (value != "router" and not valid_mac(value)) or value in out.values():
                     raise ValueError
                 out[key] = value
             elif isinstance(value,str) and len(value)<=40:
@@ -39,6 +39,11 @@ def clean(payload):
                     out[key] = value.strip()
             else:
                 raise ValueError
+    if "router_model" in payload:
+        model = payload["router_model"]
+        if not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9 ._+-]{0,32}",model):
+            raise ValueError
+        result["router_model"] = model.strip()
     return result
 
 
@@ -53,14 +58,24 @@ class Book:
     async def load(self):
         self.data.update(await self.store.async_load() or {})
 
+    def adopt_router_label(self):
+        # Interpret one explicit legacy label until the first edit. Never replace a MAC.
+        links = self.data["links"]
+        if self.data.get("router_checked") or "router" in links.values():
+            return
+        ports = [p for p,label in self.data["labels"].items()
+                 if label.strip().casefold() == "synology router"]
+        if len(ports)==1 and ports[0] not in links:
+            self.data["links"] = {**links, ports[0]:"router"}
+
     def view(self):
-        return {k:v for k,v in self.data.items() if k not in ("known","ready")}
+        return {k:v for k,v in self.data.items() if k not in ("known","ready","router_checked")}
 
     async def edit(self, revision, payload):
         async with self.lock:
             if revision != self.data["revision"]:
                 raise ValueError
-            updated = {**self.data, **clean(payload), "revision":revision+1}
+            updated = {**self.data, **clean(payload), "router_checked":True, "revision":revision+1}
             await self.store.async_save(updated)
             self.data = updated
             return self.view()
