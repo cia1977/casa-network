@@ -82,7 +82,19 @@ async def async_setup_entry(hass, entry):
     await dashboard.async_overview(hass,True)
     if entry.data.get("nvr"):
         from .nvr import Recorder
-        recorder = Recorder(entry.data["nvr"])
+        from homeassistant.components import persistent_notification
+        def notify(key,bad):
+            if entry.runtime_data.get("nvr") is not recorder:
+                return
+            uid=f"casa_nvr_{entry.entry_id}_{key}"
+            if not bad:
+                persistent_notification.async_dismiss(hass,uid)
+                return
+            msg=("A rögzítő lemezhibát jelez." if key=="disk" else
+                 f"A(z) {key[-1]}. kamera két egymást követő méréskor offline volt." if key.startswith("camera")
+                 else f"A(z) {key[-1]}. csatornán két ellenőrzéskor sem látható folyamatos rögzítés.")
+            persistent_notification.async_create(hass,msg,title="Casa Network · NVR",notification_id=uid)
+        recorder = Recorder(entry.data["nvr"],notify)
         entry.runtime_data["nvr"] = recorder
         entry.async_on_unload(async_track_time_interval(hass, recorder.refresh, timedelta(seconds=60)))
         hass.async_create_task(recorder.refresh())
@@ -183,9 +195,10 @@ def ws_inventory(hass, connection, msg):
         devices = None
         if poller and poller.last_update_success and not poller.failure:
             devices = poller.router.inventory
+        from .nvr_map import decorate
         connection.send_result(msg["id"], {
             "deco": runtime["deco"].data if runtime.get("deco") else None,
-            "nvr": runtime["nvr"].data if runtime.get("nvr") else None,
+            "nvr": decorate(hass,runtime["nvr"],devices) if runtime.get("nvr") else None,
             "devices": devices, "direct": bool(poller), "book": runtime["book"].view(), "switch_id": entry.entry_id,
             "switch": switch.snapshot if switch else None,
         })
@@ -227,6 +240,8 @@ async def async_unload_entry(hass, entry):
         return False
     frontend.async_remove_panel(hass, PATH)
     await dashboard.async_overview(hass,False)
+    if recorder := entry.runtime_data.pop("nvr",None):
+        recorder.stopped=True
     if monitor := entry.runtime_data.get("deco"):
         await monitor.close(hass)
     if poller := entry.runtime_data["poller"]:

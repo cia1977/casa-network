@@ -97,6 +97,9 @@ summary{cursor:pointer}main.wide{max-width:none;width:100%}
 .directory td{padding:5px 8px}.directory td small{margin:0}.directory .filters button{font-size:14px}
 .directory .filters{display:flex;flex-wrap:wrap;gap:3px}.directory .filters button{margin:0}
 .directory [hidden]{display:none}
+dialog.viewer{width:min(960px,95vw);padding:12px}.disk{margin:8px 0}.disk progress{flex:1;min-width:60px;height:12px;accent-color:#88e1c4}
+#nvr .leaves{padding:10px 0}#nvr{overflow-wrap:anywhere}#nvr small{display:block;color:var(--muted)}
+@media(min-width:651px){.branches.has-nvr{grid-template-columns:repeat(4,minmax(0,1fr))}.branches.has-nvr:after{left:calc(12.5% - 6px);right:calc(12.5% - 6px)}.branches.has-nvr.with-deco{grid-template-columns:repeat(5,minmax(0,1fr))}.branches.has-nvr.with-deco:after{left:calc(10% - 6.4px);right:calc(10% - 6.4px)}}
 .branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;position:relative;padding-top:42px}
 .branches.with-deco{grid-template-columns:repeat(4,minmax(0,1fr))}
 .branches.with-deco:after{left:calc(12.5% - 6px);right:calc(12.5% - 6px)}
@@ -209,6 +212,8 @@ class CasaNetwork extends HTMLElement{
    if(this.limit===10)this.shadowRoot.querySelector('.directory').scrollIntoView({block:'start'});
    return
   }
+  if(b.dataset.live){this.live(b.dataset.live);return}
+  if(b.dataset.nvr!==undefined){this.shadowRoot.querySelector('#nvr')?.scrollIntoView({block:'center'});return}
   if(b.dataset.tree!==undefined){this.treeOpen=!this.treeOpen;this.draw();return}
   if(this.saving)return;
   if(b.dataset.import!==undefined&&this.legacy){
@@ -250,7 +255,7 @@ class CasaNetwork extends HTMLElement{
   else if(b.dataset.key && this.ids[b.dataset.key])this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:this.ids[b.dataset.key]},bubbles:true,composed:true}));
  })}
  set panel(p){this.cfg=p?.config||{};this.history={};this.draw();this.refresh()}
- set hass(h){this.h=h;if(this.detailPanel)this.detailPanel.hass=h;this.draw();if(!this.started)this.refresh()}
+ set hass(h){this.h=h;if(this.viewer){if(this.admin)this.viewer.hass=h;else this.shadowRoot.querySelector('dialog.viewer')?.close()}if(this.detailPanel)this.detailPanel.hass=h;this.draw();if(!this.started)this.refresh()}
  get admin(){return this.h?.user?.is_admin===true}
  get ids(){return {...this.autoModem,...this.cfg?.sources}}
  async syncModem(token){
@@ -307,7 +312,7 @@ class CasaNetwork extends HTMLElement{
  async mountDetails(slot){
   if(!slot)return;
   try{
-   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.8.7.js');
+   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.8.8.js');
    if(!slot.isConnected||!this.detailsOpen||this.tab!==2)return;
    const panel=document.createElement('casa-modem-panel');
    panel.setAttribute('embedded','');panel.hass=this.h;
@@ -459,6 +464,24 @@ class CasaNetwork extends HTMLElement{
    more.textContent=n>limit?'További '+(n-limit)+' eszköz':'Lista rövidítése';
   }
  }
+ async live(id){
+  if(!this.admin||!id?.startsWith('camera.')||!this.h.states[id])return;
+  const dialog=document.createElement('dialog');
+  dialog.className='viewer';
+  dialog.innerHTML='<form method="dialog"><button class="pill">Bezárás</button></form><div>Élőkép betöltése…</div>';
+  dialog.onclose=()=>{dialog.remove();this.viewer=null;this.draw()};
+  this.shadowRoot.append(dialog);dialog.showModal();
+  try{
+   const helpers=await window.loadCardHelpers();
+   if(!dialog.open||!this.admin)return;
+   const card=helpers.createCardElement({type:'picture-entity',entity:id,camera_view:'live',show_state:false,show_name:true});
+   card.hass=this.h;this.viewer=card;
+   dialog.lastElementChild.replaceChildren(card)
+  }catch{
+   dialog.close();
+   this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}))
+  }
+ }
  nvrView(r){
   const n=r.nvr;
   if(!n)return '';
@@ -466,18 +489,32 @@ class CasaNetwork extends HTMLElement{
   const port=row&&r.switch?.ports?.find(p=>this.links[p.port]===row.mac);
   const badge=port?`<button class="pill" data-jump="${port.port}">TP-Link · ${port.port}. port</button>`:'';
   const heading=`<div class="line"><ha-icon icon="mdi:cctv"></ha-icon><b>Hikvision NVR</b><small>${escapeText(n.host||'')}</small>${badge}`;
+  const live=id=>id?.startsWith('camera.')&&this.h.states[id]?`<button class="pill" data-live="${escapeText(id)}">▶ Élőkép</button>`:'';
+  const state=v=>v==null?'Ismeretlen':v?'Online':'Offline';
+  const doors=(n.doors||[]).length?'<div class="leaves">'+n.doors.map((d,i)=>`<div class="twig"><b>Kaputelefon ${i+1}</b> · ${escapeText(d.ip)} · ${state(d.online)} ${live(d.camera)}</div>`).join('')+'</div>':'';
   if(n.error){
    const msg=({waiting:'Kapcsolódás…',nvr_auth:'Hozzáférés megtagadva · ellenőrizd a belépést',nvr_pin:'Megváltozott a tanúsítvány',nvr_model:'Eltérő modell',nvr_api:'Hibás ISAPI-válasz'})[n.error]||'A rögzítő nem érhető el';
-   return '<section class="glass block">'+heading+'<span class="right gold">'+msg+'</span></div></section>'
+   return '<section id="nvr" class="glass block">'+heading+'<span class="right gold">'+msg+'</span></div>'+doors+'</section>'
   }
-  const rows=n.channels||[],online=rows.filter(c=>c.online===true).length,unknown=rows.filter(c=>c.online==null).length;
-  const meta=[n.model,n.firmware&&'Firmware '+n.firmware,n.uptime!=null&&'Üzemidő '+Math.floor(n.uptime/86400)+' nap '+Math.floor(n.uptime/3600%24)+' óra',n.disk?'HDD · '+n.disk:'HDD · nincs adat',n.free!=null&&'Szabad '+fmt(n.free/1024)+' GiB'].filter(Boolean);
-  return `<section class="glass block">${heading}<span class="right good">Online</span></div>
+  const rows=n.channels||[],active=rows.filter(c=>c.online||n.watched?.includes(c.id)),rest=rows.filter(c=>!active.includes(c));
+  const online=active.filter(c=>c.online===true).length,unknown=active.filter(c=>c.online==null).length;
+  const percent=n.capacity>0&&n.free!=null&&n.free<=n.capacity?100*(1-n.free/n.capacity):null;
+  const meta=[n.model,n.firmware&&'Firmware '+n.firmware,n.uptime!=null&&'Üzemidő '+Math.floor(n.uptime/86400)+' nap '+Math.floor(n.uptime/3600%24)+' óra',n.disk?'HDD · '+n.disk:'HDD · nincs adat',n.capacity>0&&'Kapacitás '+fmt(n.capacity/1024)+' GiB',n.free!=null&&'Szabad '+fmt(n.free/1024)+' GiB',n.overwrite?'Felülírás engedélyezve (kézi jelzés)':'Felülírás · nincs megerősítve'].filter(Boolean);
+  const item=c=>{
+   const rec=c.recording!=null?(c.recording?'Rögzítés aktív':'Rögzítés inaktív'):c.recent==null?'Rögzítés · nincs adat':c.recent?'Van felvétel az ellenőrzés előtti 15 percből':'Nincs találat az ellenőrzés előtti 15 percből';
+   const date=c.oldest?new Date(c.oldest*1000).toLocaleString('hu-HU'):'';
+   return `<div class="twig"><b>${c.id}. csatorna · ${escapeText(c.name||'—')}</b> ${live(n.cameras?.[c.id])}
+    <p>${escapeText(c.ip||'—')} · <span class="${c.online==null?'none':c.online?'good':'bad'}">${state(c.online)}</span></p>
+    <small>${rec}${c.checked?' · '+when(c.checked*1000):''}</small>
+    ${date?`<small>Legrégebbi találat · ${escapeText(date)} · ${c.at_least?'legalább ':''}${Math.floor((c.archive_checked-c.oldest)/86400)} napja</small>`:''}</div>`
+  };
+  return `<section class="glass block" id="nvr">${heading}<span class="right good">Online</span></div>
    <small>${escapeText(meta.join(' · '))}</small>
-   <details class="nvr" ${this.folds?.nvr?'open':''}><summary data-fold="nvr">PoE kamerák · ${online} online · ${rows.length-online-unknown} offline · ${unknown} ismeretlen</summary>
-   <div class="leaves">${rows.map(c=>`<div class="twig"><b>${c.id}. csatorna · ${escapeText(c.name||'—')}</b>
-   <p>${escapeText(c.ip||'—')} · <span class="${c.online==null?'none':c.online?'good':'bad'}">${c.online==null?'Nincs állapotadat':c.online?'Online':'Offline'}</span></p>
-   <small>Rögzítés · ${c.recording==null?'nincs adat':c.recording?'aktív':'inaktív'}</small></div>`).join('')}</div></details></section>`
+   ${percent==null?'':`<div class="line disk"><progress aria-label="HDD kihasználtsága" max="100" value="${percent}"></progress><b>${fmt(percent)}% foglalt</b></div>`}
+   <details class="nvr" ${this.folds?.nvr===false?'':'open'}><summary data-fold="nvr">PoE kamerák · ${online} online · ${active.length-online-unknown} offline · ${unknown} ismeretlen</summary>
+   <div class="leaves">${active.map(item).join('')}</div></details>
+   ${rest.length?`<details class="spare" ${this.folds?.spare?'open':''}><summary data-fold="spare">További csatornák · ${rest.length}</summary><div class="leaves">${rest.map(item).join('')}</div></details>`:''}
+   ${doors}<small>Újrakonfigurálás → NVR · Kamerák és értesítések</small></section>`
  }
  mapView(){
   const r=this.inventory;
@@ -538,7 +575,7 @@ class CasaNetwork extends HTMLElement{
    <div class="line"><b>Hálózati térkép</b><span class="right good">${online.length} online</span><small>${counts.off} offline</small></div>
    <div class="spine">${modemRoute(this.h)||this.cfg.cg?box(2,'router-wireless',this.kaon||this.cfg.cg?'KAON CG3006':'Kábelmodem',Number.isFinite(parseFloat(temp))?fmt(temp)+' °C':'Modemadatok'):''}
    ${box(1,'router-network','Synology SRM',wan==='on'?'Internet elérhető':wan==='off'?'WAN-kiesés':'WAN állapota ismeretlen')}</div>
-   <div class="branches ${deco?'with-deco':''}">
+   <div class="branches ${r.nvr?'has-nvr':''} ${deco?'with-deco':''}">
    ${branch('switch','switch','TP-Link',!sw?'Nincs beállítva':sw.error?'Nincs friss mérés':ports.filter(p=>p.speed).length+' aktív port · kézi párosítások')}
    ${deco?`<button class="branch deco" data-group="deco" aria-pressed="${this.group==='deco'}">
     <ha-icon icon="mdi:access-point"></ha-icon><b>${escapeText(/^deco/i.test(deco.model)?deco.model:'Deco '+deco.model)}</b>
@@ -546,6 +583,7 @@ class CasaNetwork extends HTMLElement{
     <small>${uplink?'Mentett port · '+uplink.port:'LAN · ismeretlen port'}</small>
     ${unit.online?(clients.length?`<b>${clients.length} aktív kliens</b>`:'<small>'+ (deco.tracked?'Nincs jelentett aktív kliens':r.deco?'Nincs friss klienslista':'A közvetlen kapcsolat nincs beállítva.')+'</small>'):''}
    </button>`:''}
+   ${r.nvr?`<button class="branch" data-nvr><ha-icon icon="mdi:cctv"></ha-icon><b>Hikvision NVR</b><small>${r.nvr.error?'Nincs friss adat':r.nvr.channels.filter(c=>c.online).length+' online kamera'} · ${r.nvr.doors?.length||0} kaputelefon</small></button>`:''}
    ${branch('wired','ethernet','Vezetékes','Ismeretlen port')}
    ${branch('wifi','wifi','Wi-Fi','Az SRM által látott kliensek')}</div>
    ${r.deco?.error?'<p class="gold">'+escapeText(decoMsg)+'</p>':''}
@@ -752,7 +790,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>sys()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i])),()=>this.portView(),()=>this.mapView()];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.8.7 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.8.8 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note" ${detail||this.tab===5?"hidden":""}>${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. ${this.admin?'<a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a>':''}</p></main>`;
   this.detailPanel=null;
   if(detail)this.mountDetails(this.shadowRoot.querySelector('#modem-details'));

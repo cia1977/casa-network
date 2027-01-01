@@ -348,7 +348,8 @@
           "deco": "TP-Link Deco · direct connection",
           "remove_deco": "Disconnect Deco",
           "nvr": "Hikvision NVR · ISAPI",
-          "remove_nvr": "Disconnect NVR"
+          "remove_nvr": "Disconnect NVR",
+          "nvr_monitor": "NVR · Cameras and alerts"
         }
       },
       "kaon_pinned": {
@@ -426,6 +427,32 @@
       "remove_nvr": {
         "title": "Disconnect NVR",
         "description": "Remove the saved login without modifying the recorder."
+      },
+      "nvr_monitor": {
+        "title": "NVR · Cameras and alerts",
+        "description": "Local settings only. Verify suggested IPs and camera entities. Selected and previously online channels trigger a HA notification after two offline readings. Leave continuous monitoring off for event recording.",
+        "data": {
+          "overwrite": "I enabled overwrite on the recorder",
+          "continuous": "Expect continuous recording on all monitored channels",
+          "door1": "Intercom 1 · IPv4",
+          "door2": "Intercom 2 · IPv4",
+          "watch1": "Monitor channel 1",
+          "cam1": "Live view 1",
+          "watch2": "Monitor channel 2",
+          "cam2": "Live view 2",
+          "watch3": "Monitor channel 3",
+          "cam3": "Live view 3",
+          "watch4": "Monitor channel 4",
+          "cam4": "Live view 4",
+          "watch5": "Monitor channel 5",
+          "cam5": "Live view 5",
+          "watch6": "Monitor channel 6",
+          "cam6": "Live view 6",
+          "watch7": "Monitor channel 7",
+          "cam7": "Live view 7",
+          "watch8": "Monitor channel 8",
+          "cam8": "Live view 8"
+        }
       }
     },
     "error": {
@@ -543,7 +570,8 @@
       "nvr_api": "Invalid ISAPI response.",
       "nvr_auth": "Login or access denied.",
       "nvr_model": "Expected DS-7108NI-Q1.",
-      "nvr_pin": "Recorder certificate changed."
+      "nvr_pin": "Recorder certificate changed.",
+      "nvr_mapping": "Check cameras and distinct LAN addresses."
     },
     "abort": {
       "already_configured": "This modem or IP is already configured. Remove the old entry first.",

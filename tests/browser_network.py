@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.7.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.8.8.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -165,13 +165,26 @@ with sync_playwright() as pw:
     page.locator('[data-more]').click()
     assert page.locator('[data-device]:visible').count()==10
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');
-      p.inventory.nvr={host:'192.168.1.42',model:'DS-7108NI-Q1/8P',free:2048,disk:'ok',
+      p.inventory.nvr={host:'192.168.1.42',model:'DS-7108NI-Q1/8P',free:0,capacity:1024,disk:'ok',overwrite:true,
+       watched:[1,2],cameras:{1:'camera.demo'},doors:[{ip:'192.168.1.50',online:true},{ip:'192.168.1.51',online:false}],
        channels:Array.from({length:8},(_,i)=>({id:i+1,name:'PoE <img>',online:i===0?true:i===1?false:null}))};
+      p.h.states['camera.demo']={state:'idle'};
+      window.loadCardHelpers=async()=>({createCardElement:cfg=>{const el=document.createElement('div');el.textContent=cfg.entity+' '+cfg.camera_view;return el}});
       p.draw()
     }""")
-    page.locator('[data-fold="nvr"]').click(timeout=3000)
-    assert '1 online · 1 offline · 6 ismeretlen' in page.locator('.nvr').inner_text()
-    assert page.locator('.nvr .twig').count()==8 and page.locator('.nvr img').count()==0
+    page.locator('[data-nvr]').click(timeout=3000)
+    assert page.locator('#nvr progress').evaluate('el=>el.value')==100
+    assert 'Kaputelefon 2' in page.locator('#nvr').inner_text()
+    assert page.locator('.spare .twig:visible').count()==0
+    page.locator('[data-fold="spare"]').click()
+    assert page.locator('.spare .twig:visible').count()==6
+    page.locator('[data-fold="spare"]').click()
+    page.locator('[data-live="camera.demo"]').click()
+    page.locator('dialog.viewer').get_by_text('camera.demo live').wait_for(timeout=3000)
+    page.locator('dialog.viewer button').click()
+    page.locator('dialog.viewer').wait_for(state="detached",timeout=3000)
+    assert '1 online · 1 offline · 0 ismeretlen' in page.locator('.nvr').inner_text()
+    assert page.locator('.nvr .twig').count()==2 and page.locator('.nvr img').count()==0
     assert page.locator('[data-device]').count()==18
     page.set_viewport_size(dict(width=390,height=850))
     assert page.evaluate("document.querySelector('casa-network-panel').shadowRoot.querySelector('main').scrollWidth")<=390

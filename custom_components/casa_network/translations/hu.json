@@ -348,7 +348,8 @@
           "deco": "TP-Link Deco · közvetlen kapcsolat",
           "remove_deco": "Deco leválasztása",
           "nvr": "Hikvision NVR · ISAPI",
-          "remove_nvr": "NVR leválasztása"
+          "remove_nvr": "NVR leválasztása",
+          "nvr_monitor": "NVR · Kamerák és értesítések"
         }
       },
       "kaon_pinned": {
@@ -426,6 +427,32 @@
       "remove_nvr": {
         "title": "NVR leválasztása",
         "description": "A helyi NVR-belépés törlése. A rögzítő beállításai megmaradnak."
+      },
+      "nvr_monitor": {
+        "title": "NVR · Kamerák és értesítések",
+        "description": "A beállítások csak a Casa Networkre vonatkoznak. Ellenőrizd a javasolt címeket és kamerákat. A figyelt és a működés közben online észlelt kamerákról két egymást követő kieséskor HA-értesítés érkezik. Mozgásra rögzítésnél hagyd kikapcsolva a folyamatos felvétel ellenőrzését.",
+        "data": {
+          "overwrite": "A rögzítőn engedélyeztem a felülírást",
+          "continuous": "Folyamatos felvételt várok minden figyelt csatornán",
+          "door1": "Kaputelefon 1 · IPv4",
+          "door2": "Kaputelefon 2 · IPv4",
+          "watch1": "1. csatorna figyelése",
+          "cam1": "1. csatorna élőképe",
+          "watch2": "2. csatorna figyelése",
+          "cam2": "2. csatorna élőképe",
+          "watch3": "3. csatorna figyelése",
+          "cam3": "3. csatorna élőképe",
+          "watch4": "4. csatorna figyelése",
+          "cam4": "4. csatorna élőképe",
+          "watch5": "5. csatorna figyelése",
+          "cam5": "5. csatorna élőképe",
+          "watch6": "6. csatorna figyelése",
+          "cam6": "6. csatorna élőképe",
+          "watch7": "7. csatorna figyelése",
+          "cam7": "7. csatorna élőképe",
+          "watch8": "8. csatorna figyelése",
+          "cam8": "8. csatorna élőképe"
+        }
       }
     },
     "error": {
@@ -543,7 +570,8 @@
       "nvr_api": "Érvénytelen ISAPI-válasz.",
       "nvr_auth": "A belépést vagy a hozzáférést elutasították.",
       "nvr_model": "A rögzítő típusa nem DS-7108NI-Q1.",
-      "nvr_pin": "A rögzítő tanúsítványa megváltozott."
+      "nvr_pin": "A rögzítő tanúsítványa megváltozott.",
+      "nvr_mapping": "Ellenőrizd a kameraentitásokat és az eltérő helyi címeket."
     },
     "abort": {
       "already_configured": "Ez a modem vagy IP-cím már szerepel egy integrációban. Előbb távolítsd el a régi integráció bejegyzését.",

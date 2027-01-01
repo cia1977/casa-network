@@ -43,7 +43,7 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is None:
             choices = ["direct","tplink","nvr"]
             if "nvr" in entry.data:
-                choices.append("remove_nvr")
+                choices.extend(["nvr_monitor","remove_nvr"])
             if "srm" in entry.data or "deco" in entry.data:
                 choices.append("deco")
             if "deco" in entry.data:
@@ -86,7 +86,7 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
             if not (user_input["confirm"] and user_input["username"].strip() and user_input["password"]):
                 errors["base"]="nvr_confirm"
             else:
-                cfg=dict(host=self._nvr_host,pin=self._nvr_pin,username=user_input["username"].strip(),
+                cfg=dict(entry.data.get("nvr",{}) if entry.data.get("nvr",{}).get("host")==self._nvr_host else {},host=self._nvr_host,pin=self._nvr_pin,username=user_input["username"].strip(),
                          password=user_input["password"])
                 monitor=Recorder(cfg)
                 await monitor.refresh()
@@ -102,6 +102,44 @@ class CasaFlow(TelekomConfigFlow, config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required("password"):TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 vol.Required("confirm",default=False):bool,
             }))
+
+    async def async_step_nvr_monitor(self,user_input=None):
+        from .deco import address, DecoFailure
+        from .nvr_map import cameras, doors
+        entry=self._get_reconfigure_entry()
+        saved=entry.data["nvr"]
+        runtime=getattr(entry,"runtime_data",None) or {}
+        router=getattr(runtime.get("poller"),"router",None)
+        suggested=doors(getattr(router,"inventory",None),saved["host"])
+        ips=saved.get("doors",suggested)+["",""]
+        mapping=saved.get("cameras",cameras(self.hass))
+        watched=saved.get("watch",getattr(runtime.get("nvr"),"data",{}).get("watched",[]))
+        errors={}
+        if user_input is not None:
+            try:
+                units=[address(user_input[k].strip()) for k in ("door1","door2") if user_input.get(k,"").strip()]
+                if len(set(units))!=len(units) or saved["host"] in units:
+                    raise ValueError
+                cams={str(i):user_input[f"cam{i}"] for i in range(1,9) if user_input.get(f"cam{i}")}
+                if any(not v.startswith("camera.") or not self.hass.states.get(v) for v in cams.values()):
+                    raise ValueError
+                watch=[i for i in range(1,9) if user_input.get(f"watch{i}")]
+            except (ValueError,DecoFailure):
+                errors["base"]="nvr_mapping"
+            else:
+                cfg=dict(saved,doors=units,cameras=cams,watch=watch,overwrite=user_input["overwrite"],
+                         continuous=user_input["continuous"])
+                return self.async_update_reload_and_abort(entry,data_updates={"nvr":cfg})
+        fields={
+            vol.Required("overwrite",default=saved.get("overwrite",False)):bool,
+            vol.Required("continuous",default=saved.get("continuous",False)):bool,
+            vol.Optional("door1",default=ips[0]):str,vol.Optional("door2",default=ips[1]):str}
+        for i in range(1,9):
+            fields[vol.Required(f"watch{i}",default=i in watched)]=bool
+            value=mapping.get(str(i))
+            key=vol.Optional(f"cam{i}",default=value) if value else vol.Optional(f"cam{i}")
+            fields[key]=EntitySelector(EntitySelectorConfig(domain="camera"))
+        return self.async_show_form(step_id="nvr_monitor",data_schema=vol.Schema(fields),errors=errors)
 
     async def async_step_remove_nvr(self,user_input=None):
         entry=self._get_reconfigure_entry()

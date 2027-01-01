@@ -57,3 +57,43 @@ async def fail(cfg):
 
 asyncio.run(check())
 print("OK: NVR Digest loopback, camera mapping, unknown state, HDD, redaction, auth stop")
+
+sample=dict(data,watched=[2],disk="full",free=0)
+alerts=lib["Alerts"]()
+for _ in range(3):
+    assert alerts.update(sample,False)=={}
+ch=sample["channels"][1]
+ch["online"]=False
+assert alerts.update(sample,False)=={}
+assert alerts.update({"error":"nvr_connect"},False)=={}
+assert alerts.update(sample,False)=={}
+assert alerts.update(sample,False)=={"camera2":True}
+assert alerts.update(sample,False)=={}
+ch.update(online=True,recent=False,fresh=True)
+assert alerts.update(sample,True)=={"camera2":False}
+ch["fresh"]=False
+assert alerts.update(sample,True)=={}
+ch["fresh"]=True
+assert alerts.update(sample,True)=={"record2":True}
+ch["recent"]=True
+assert alerts.update(sample,True)=={"record2":False}
+async def metadata():
+    hit=parse(b'<CMSearchResult><matchList><searchMatchItem><trackID>101</trackID><timeSpan><startTime>2025-01-01T00:00:00Z</startTime><endTime>2025-01-01T00:01:00Z</endTime></timeSpan><playbackURI>secret</playbackURI></searchMatchItem></matchList></CMSearchResult>')
+    empty=parse(b'<CMSearchResult><responseStatusStrg>NO MATCHES</responseStatusStrg></CMSearchResult>')
+    answers=iter([hit,hit,empty,None,empty])
+    async def get(path,body):
+        assert path=="ContentMgmt/search" and parse(body).findtext("trackList/trackID")=="101"
+        return next(answers)
+    now=1735689700
+    result=await lib["history"](get,1,now,True)
+    assert result["recent"] and result["oldest"]==now-100 and "secret" not in str(result)
+    assert (await lib["history"](get,1,now,False))["recent"] is None
+    assert (await lib["history"](get,1,now,False))["recent"] is False
+asyncio.run(metadata())
+from types import SimpleNamespace as NS
+mapping=runpy.run_path(str(Path(__file__).resolve().parents[1]/"custom_components/casa_network/nvr_map.py"))
+rows=[dict(ip=f"192.168.10.{i}",name="Hikvision",online=True) for i in range(1,4)]
+assert mapping["doors"](rows,rows[0]["ip"])==[r["ip"] for r in rows[1:]]
+hass=NS(states=NS(async_all=lambda domain:[NS(entity_id="camera.nvr_channel_1"),NS(entity_id="camera.network_video_recorder_2_csatorna")]))
+assert set(mapping["cameras"](hass))=={"1","2"}
+print("OK: archive metadata, watched channels, notification transitions, door suggestions")

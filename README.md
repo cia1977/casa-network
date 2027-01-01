@@ -110,3 +110,5 @@ A [forgalmi összevetés](notes/v0.7.4.md) a már aktív eszközökre is adhat j
 [Kompakt térkép](notes/v0.8.5.md) · Portrács, lenyitható klienscsoportok és rövidített eszközlista.
 
 [Hikvision NVR és PoE-kamerák](notes/v0.8.7.md) · Opcionális helyi ISAPI-kapcsolat a Térkép fülön.
+
+[Kamerák, kaputelefon és lemezfigyelés](notes/v0.8.8.md) · Beállítás és értesítések.
