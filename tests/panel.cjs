@@ -148,3 +148,13 @@ assert.equal(ctx.readReason('untrusted message'),'');
  assert.match(html,/&lt;test&gt;/);
  console.log('OK: discovery diagnostics');
 }
+{
+ const panel=new ctx.Panel();
+ const d={calls:[{at:50,ring:2,call:1}],log:[{at:50,kind:'ring'}],states:{ring:'unknown',call:'idle',binary:'off'},cameras:{'camera.test':'<test>'}};
+ assert.equal(panel.intercomView(d),'');
+ panel.h={user:{is_admin:true}};
+ assert.match(panel.intercomView(d),/1 eset/);
+ assert.match(panel.intercomView(d),/&lt;test&gt;/);
+ d.calls[0].ring=1;
+ assert.match(panel.intercomView(d),/0 eset/);
+}

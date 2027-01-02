@@ -82,6 +82,8 @@ async def async_setup_entry(hass, entry):
     health.recovered=recovered
     await health.load()
     entry.runtime_data["health"]=health
+    from .intercom import attach
+    entry.runtime_data["intercom"] = attach(hass, entry, health)
     if not health.opts.get("alerts"):
         notify_health([])
     if DOMAIN not in hass.data:
@@ -331,7 +333,9 @@ def ws_health(hass,connection,msg):
     for entry in hass.config_entries.async_entries(DOMAIN):
         runtime=getattr(entry,"runtime_data",None)
         if isinstance(runtime,dict) and runtime.get("health"):
-            connection.send_result(msg["id"], runtime["health"].view())
+            result = runtime["health"].view()
+            result["intercom"] = runtime["intercom"].view(hass.states.get, time())
+            connection.send_result(msg["id"], result)
             return
     connection.send_result(msg["id"],{})
 

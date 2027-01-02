@@ -428,7 +428,7 @@ class CasaNetwork extends HTMLElement{
  async mountDetails(slot){
   if(!slot)return;
   try{
-   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.13.0.js');
+   if(!customElements.get('casa-modem-panel'))await import('/casa_network_assets/panel-0.13.1.js');
    if(!slot.isConnected||!this.detailsOpen||this.tab!==2)return;
    const panel=document.createElement('casa-modem-panel');
    panel.setAttribute('embedded','');panel.hass=this.h;
@@ -922,6 +922,29 @@ class CasaNetwork extends HTMLElement{
    (this.openCheck===name?'<div class="check-details"><b>Kiesések · '+events.length+'</b>'+events.map(e=>'<small>'+eventText(e)+'</small>').join('')+
    '<p><b>Óránként · sikeres / összes</b></p>'+bins.slice().reverse().map(([t,n,ok])=>'<small>'+when(t*1000)+' · '+ok+' / '+n+' · '+fmt(ok*100/n)+'%</small>').join('')+'</div>':'')
  }
+ intercomView(d){
+  if(!this.admin||!d)return '';
+  const calls=d.calls.slice().reverse(),log=d.log.slice().reverse(),last=calls[0];
+  const names={ring:'Csengetési esemény',call:'Bejövő hívás',motion:'Mozgási esemény',binary:'Mozgásérzékelő',idle:'Nyugalmi állapot',talking:'Beszélgetés',answered:'Fogadott hívás',hangup:'Hívás vége',change:'Hívásállapot változott'};
+  const clock=t=>new Date(t*1000).toLocaleTimeString('hu-HU',{hour12:false});
+  const motion=log.find(e=>['binary','motion'].includes(e.kind));
+  const label=c=>[c.ring?'esemény × '+c.ring:'',c.call?'hívás × '+c.call:''].filter(Boolean).join(' · ');
+  const repeat=c=>c.ring>1||c.call>1;
+  const cameras=Object.entries(d.cameras);
+  return `<h2>Kaputelefon · utolsó 24 óra</h2><section class="health-grid">
+   <article class="glass block"><b>Legutóbbi csengetés</b><p>${last?when(last.at*1000):'Csengetésre vár'}</p><small>${last?label(last):'Automatikus figyelés'}</small></article>
+   <article class="glass block"><b>Mozgás</b><p>${motion?when(motion.at*1000):'Még nincs új jel'}</p><small>Érzékelő · ${escapeText(d.states.binary)}</small></article>
+   <article class="glass block"><b>Hívásállapot</b><p>${escapeText(d.states.call)}</p><small>Csengetési esemény · ${d.states.ring==='unknown'?'még nincs adat':escapeText(d.states.ring)}</small></article>
+   <article class="glass block"><b>Ismétlődés gyanúja</b><p class="${calls.some(repeat)?'gold':''}">${calls.filter(repeat).length} eset</p><small>Azonos forrásból 8 mp-en belül</small></article>
+   </section><section class="glass block" style="overflow-wrap:anywhere">
+   <b>Kameraentitások</b>${cameras.length?cameras.map(([e,v])=>`<p>${escapeText(e)} · <b class="${['unknown','unavailable'].includes(v)?'gold':'good'}">${escapeText(v)}</b></p>`).join(''):' · nincs azonosított kamera'}
+   <small>Az állapot nem igazolja az élőképet. A figyelés nem indít videót.</small>
+   <details ${this.folds?.intercom?'open':''}><summary data-fold="intercom">Eseménynapló · ${log.length} jel</summary>
+   <p>Az eseményt és a hívásjelzést 8 másodpercig egy csengetéshez soroljuk. Ismételt gombnyomás is okozhat több jelet. Legfeljebb 40 jel és 40 csengetés marad meg.</p>
+   ${calls.filter(repeat).map(c=>`<p class="gold">${clock(c.at)} · ${label(c)}</p>`).join('')}
+   ${log.map(e=>`<div class="line">${clock(e.at)} · ${escapeText(names[e.kind]||'Esemény')}</div>`).join('')}
+   </details></section>`;
+ }
  healthView(){
   const d=this.health;
   if(!d)return '<p>Állapotok betöltése…</p>';
@@ -940,6 +963,7 @@ class CasaNetwork extends HTMLElement{
     <div class="line"><button data-check="${escapeText(name)}" aria-expanded="${this.openCheck===name}">${this.openCheck===name?'▾':'▸'} ${escapeText(({"Kaputelefon 1":"Beltéri kaputelefon","Kaputelefon 2":"Kültéri kaputelefon"})[name]||name)}</button><b class="right ${stale||r.ok==null?'none':r.ok?'good':'bad'}">${stale||r.ok==null?'Ismeretlen':r.ok?'Elérhető':'Nincs válasz'}</b></div>
     <small>${r.ip?this.copyButton(r.ip)+(d.automatic?.includes(name)?' · Auto':'')+' · ':''}${r.internal?'Belső mérés':r.api?'Adatlekérés':r.tcp?'TCP '+r.tcp:name==='Internet'?'Két külső célpont':'Ping'}</small>
     ${!stale&&r.loss!=null?`<small>${r.ms!=null?fmt(r.ms)+' ms · ':''}${r.jitter!=null?'Jitter '+fmt(r.jitter)+' ms · ':''}Veszteség ${fmt(r.loss)}%</small>`:''}${this.checkDetails(name,stale)}</article>`).join('')}</section>
+   ${this.intercomView(d.intercom)}
    ${this.healthChart(d)}
    <div class="line"><b>Telekom · Havi PDF</b><button class="pill" data-pdf="0">Aktuális hónap ↓</button><button class="pill" data-pdf="-1">Előző hónap ↓</button></div>
    ${d.outages?.length?`<details class="glass block" ${this.folds?.outages?'open':''}><summary data-fold="outages">Külső pingkimaradások · ${d.outages.length}</summary>${d.outages.map(o=>`<p>${when(o.start*1000)} – ${o.end?when(o.end*1000)+' · '+fmt((o.end-o.start)/60)+' perc':o.end===null||stale?'hiányos mérés':'folyamatban'}</p>`).join('')}</details>`:''}
@@ -1452,7 +1476,7 @@ class CasaNetwork extends HTMLElement{
      setupModem+(this.cfg.model?'<p class="note">'+((['KAON','KAON QuantumWide'].includes(this.cfg.model)?'A pontos típus ismeretlen. ':'Mentett típus. ')+'A bejelentkezéshez használd a fenti gombot.')+'</p>':'')+group(modem,['cable','modem_temp','modem_uptime','errors','ds','us','snr'])+graphs('ds','snr'),
    ()=>this.settingsTools()+sys()+this.nasView()+group('1. kötet és forgalom',['volume','used','nasrx','nastx'])+graphs('nasrx','nastx')+group('Merevlemezek',[1,2,3,4].flatMap(i=>['drive'+i,'temp'+i])),()=>this.portView(),()=>this.mapView(),()=>this.healthView()];
   const focus=this.shadowRoot.activeElement?.dataset;
-  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.13.0 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[6,'Diagnosztika'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
+  this.shadowRoot.innerHTML=`<style>${css}</style><main class="${this.tab===5?'wide':''}"><header><ha-icon icon="mdi:lan"></ha-icon><h1>Casa Network</h1><small class="right">v0.13.1 · ${this.cfg.direct?'Közvetlen SRM':'HA-entitások'} · ${new Set(Object.values(this.ids)).size} adatforrás</small></header><nav>${[[0,'Áttekintés'],[1,'Router'],[4,'Switch'],[5,'Térkép'],[2,'Kábelmodem'],[6,'Diagnosztika'],[3,'Rendszer']].filter(([i])=>this.admin||i<4).map(([i,n])=>`<button data-tab="${i}" aria-pressed="${this.tab===i}">${n}</button>`).join('')}</nav>${this.cfg.direct&&this.tab<2&&this.h.states[this.ids.external]?.state==='on'?'<div class="glass block">Az SRM engedélyezi a külső adminisztrációt. Az internet felőli elérhetőséget a panel nem vizsgálja.</div>':''}${pages[this.tab]()}
   <p class="note" ${detail||this.tab>=4?"hidden":""}>${this.failed?'Az előzmények lekérése sikertelen. ':''}A grafikonokhoz naplózott mérés szükséges. ${this.admin?'<a href="/config/integrations/integration/casa_network">Adatforrások beállítása</a>':''}</p></main>`;
   this.detailPanel=null;
   if(detail)this.mountDetails(this.shadowRoot.querySelector('#modem-details'));

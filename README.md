@@ -1,5 +1,7 @@
 # Casa Network
 
+[0.13.1 · Kaputelefon eseménynapló](notes/v0.13.1.md)
+
 [0.13.0 · Állapotpontszám, fizikai térkép és mentés](notes/v0.13.0.md)
 
 [0.12.0 · Eszközelőzmények, helyreállás és KAON mértékegység](notes/v0.12.0.md)

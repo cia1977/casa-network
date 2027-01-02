@@ -2,7 +2,7 @@ name: Casa Network
 on:
   push:
     branches: [main]
-    paths: ['notes/v0.13.0.md']
+    paths: ['notes/v0.13.1.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,7 @@ jobs:
           python3 tests/monitor.py
           python3 tests/traffic.py
           python3 tests/health.py
+          python3 tests/intercom.py
           python3 tests/insights.py
           python3 tests/port_test.py
           node --check custom_components/casa_network/panel.js
@@ -47,5 +48,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip -r Casa-Network-0.13.0.zip custom_components -x '*__pycache__*'
-          gh release view v0.13.0 >/dev/null 2>&1 || gh release create v0.13.0 Casa-Network-0.13.0.zip --target "$GITHUB_SHA" --title "Casa Network v0.13.0" --notes-file notes/v0.13.0.md
+          zip -r Casa-Network-0.13.1.zip custom_components -x '*__pycache__*'
+          gh release view v0.13.1 >/dev/null 2>&1 || gh release create v0.13.1 Casa-Network-0.13.1.zip --target "$GITHUB_SHA" --title "Casa Network v0.13.1" --notes-file notes/v0.13.1.md
