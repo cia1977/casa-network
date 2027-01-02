@@ -85,6 +85,7 @@ async def async_setup_entry(hass, entry):
     if not health.opts.get("alerts"):
         notify_health([])
     if DOMAIN not in hass.data:
+        websocket_api.async_register_command(hass, ws_settings)
         websocket_api.async_register_command(hass, ws_health)
         websocket_api.async_register_command(hass, ws_overview)
         websocket_api.async_register_command(hass, ws_timeline)
@@ -288,6 +289,39 @@ def ws_overview(hass,connection,msg):
 def ws_timeline(hass,connection,msg):
     monitor=_health(hass)
     connection.send_result(msg["id"],monitor.history(msg["at"]) if monitor else {})
+
+
+@websocket_api.websocket_command({"type":"casa_network/settings","action":str,"payload":dict,"revision":int})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_settings(hass,connection,msg):
+    from .settings_backup import bundle,validate
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        runtime=getattr(entry,"runtime_data",None)
+        if not isinstance(runtime,dict) or not runtime.get("book"):
+            continue
+        book=runtime["book"]
+        try:
+            if msg["action"]=="export":
+                connection.send_result(msg["id"],dict(revision=book.data["revision"],file=bundle(book.view(),entry.data)))
+                return
+            data=validate(msg["payload"])
+            if msg["action"]!="restore" or getattr(runtime.get("port_test"),"job",None):
+                raise ValueError
+            # A stale preview must never overwrite a later map edit.
+            before=book.view()
+            await book.edit(msg["revision"],data["book"])
+            try:
+                hass.config_entries.async_update_entry(entry,data={**entry.data,"health":data["health"],"insights":data["insights"]})
+            except Exception:
+                await book.edit(msg["revision"]+1,before)
+                raise
+            connection.send_result(msg["id"],{"saved":True})
+            hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+            return
+        except (ValueError,TypeError,AttributeError,KeyError):
+            break
+    connection.send_error(msg["id"],"invalid_settings","Invalid settings, running test or stale map")
 
 
 @websocket_api.websocket_command({"type":"casa_network/health"})

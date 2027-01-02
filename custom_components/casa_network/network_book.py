@@ -65,6 +65,12 @@ def clean(payload):
         if not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9 ._+-]{0,32}",model):
             raise ValueError
         result["router_model"] = model.strip()
+    if "layout" in payload:
+        layout=payload["layout"]
+        if (not isinstance(layout,list) or len(layout)>24 or
+            any(type(n) is not int or not 1<=n<=24 for n in layout) or len(set(layout))!=len(layout)):
+            raise ValueError
+        result["layout"]=list(layout)
     return result
 
 

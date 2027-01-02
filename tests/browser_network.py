@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     modem=Path(__file__).resolve().parents[1]/"custom_components/casa_network/gateway/www/panel.js"
     page.route("https://ha.test/**", lambda route: route.fulfill(
         content_type="text/javascript", body=modem.read_text()
-    ) if route.request.url.endswith("/casa_network_assets/panel-0.12.0.js") else route.fulfill(
+    ) if route.request.url.endswith("/casa_network_assets/panel-0.13.0.js") else route.fulfill(
         content_type="text/html", body='<body style="margin:0"><casa-network-panel></casa-network-panel></body>'
     ))
     page.goto("https://ha.test/")
@@ -55,6 +55,7 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{const p=document.querySelector('casa-network-panel');p.ports.ports[23].speed=0;p.draw()}""")
     assert "192.168.1.22" not in tile.inner_text()
     assert tile.locator('.port-led.down').count()==1
+    page.locator('[data-fold="tests"]').click()
     page.locator('[data-discover]').click()
     page.get_by_text("12. port · Hasonló forgalom",exact=True).wait_for(timeout=3000)
     assert page.locator('[data-approve="2"]').count()==0
@@ -79,6 +80,7 @@ with sync_playwright() as pw:
     page.locator('[data-jump="12"]').wait_for(timeout=4000)
     assert page.locator('[data-device]:visible').count()==2
     page.locator('[data-pan]').click(timeout=3000)
+    assert 'TL-SG1024DE' in page.locator('.switchroot').inner_text()
     page.locator('[data-zoom="1"]').click(timeout=3000)
     assert page.locator('.panmap').evaluate("e=>parseFloat(e.style.zoom)")>1
     page.locator('.panmap [data-info]').first.click(timeout=3000)
@@ -263,6 +265,8 @@ with sync_playwright() as pw:
       p.links[24]='router';
       p.tab=4;p.draw();
     }""")
+    if not page.locator('[data-fold="tests"]').evaluate('e=>e.parentElement.open'):
+        page.locator('[data-fold="tests"]').click()
     page.locator('[data-fold^="test-"]').first.click(timeout=4000)
     assert 'Szűrt TX · 1 · 7 · 0 · 13 · 1 ✓' in page.locator('details[open] .twig').first.inner_text()
     assert '0 · 7 · 0 · 13 · 0 ✓' in page.locator('details[open] .twig').first.inner_text()
@@ -309,7 +313,7 @@ with sync_playwright() as pw:
     }""")
     assert page.locator('[data-confirm-port]').count()==0
     assert page.locator('[data-review-port]').count()==3
-    assert page.locator('details[open] [data-fold^="test-"]').count()==0
+    assert page.locator('details[open] > [data-fold^="test-"]').count()==0
     page.once('dialog',lambda dialog:dialog.dismiss())
     page.locator('[data-review-port="9"]').click(timeout=4000)
     assert page.evaluate("!document.querySelector('casa-network-panel').links[9]")

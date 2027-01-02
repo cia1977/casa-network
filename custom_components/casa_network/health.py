@@ -237,12 +237,34 @@ class Health:
                 continue
             suffix="API-hiba" if row.get("api") else "a TCP-kapcsolat sikertelen" if row.get("tcp") else "nincs pingválasz"
             issues[label]=label+" · "+suffix
+        camera_notes=[]
+        if recorder and not recorder.data.get("error"):
+            for ch in recorder.data.get("channels",[]):
+                if ch.get("online") is False and ch.get("id") in recorder.data.get("watched",[]):
+                    camera_notes.append(f'NVR elérhető · {ch["id"]}. kamera kiesett. Ellenőrizd a kamerát és a PoE-kábelt.')
+                if ch.get("id") in recorder.data.get("watched",[]):
+                    rows[f'Kamera {ch["id"]}']={"ok":ch.get("online"),"api":True}
+        if "internet" in issues and rows.get("Router",{}).get("ok"):
+            if rows.get("Modem",{}).get("ok") is False:
+                issues["internet"]="A router válaszol, a modem és mindkét külső cél néma. Ellenőrizd a modem kapcsolatát."
+                issues.pop("Modem",None)
+        if "deco" in issues and deco.get("mac"):
+            port=next((k for k,m in book.get("links",{}).items() if m==deco["mac"]),None)
+            if port:
+                issues["deco"]+=f" Ellenőrizd a(z) {port}. portot is."
+        if "doors" in issues:
+            shared=next((k for k,label in book.get("labels",{}).items()
+                         if "hikvision" in label.lower() and "poe" in label.lower()),None)
+            if shared:
+                issues["doors"]+=f" A címke alapján a(z) {shared}. port lehet az összeköttetés."
+                if "port"+shared in issues:
+                    issues.pop("doors")
         self.track(rows,now,fresh,issues,snap)
         self.pending={k:self.pending.get(k,0)+1 for k in issues}
         active=[msg for k,msg in issues.items() if self.pending[k]>=3]
         if self.opts.get("alerts") and (active!=self.current.get("active") or not fresh):
             self.alert(active)
-        self.current=dict(rows=rows,time=now,active=active,issues=list(issues.values()),
+        self.current=dict(rows=rows,time=now,active=active,issues=list(issues.values())+camera_notes,
                           wifi=deco.get("wifi",{}),signals=deco.get("signals",{}))
 
     def clients(self,devices,deco,now,fresh):
@@ -364,8 +386,32 @@ class Health:
             out[name]=dict(bins=sorted(bins),events=rec["events"])
         return out
 
+    def score(self):
+        # Each group has equal weight. Missing observations cannot improve a group.
+        groups={"Internet":[],"Helyi hálózat":[],"Szolgáltatások":[]}
+        for name,row in self.current.get("rows",{}).items():
+            if name in PUBLIC or row.get("internal") or row.get("ok") is None:
+                continue
+            if name=="Synology NAS" and not row["ok"] and self.current["rows"].get("Synology DSM",{}).get("ok"):
+                continue
+            group="Internet" if name=="Internet" else "Szolgáltatások" if row.get("api") or row.get("tcp") else "Helyi hálózat"
+            groups[group].append((name,row["ok"]))
+        clients=[c for c in self.state["clients"].values() if self.last-c["sample"]<100]
+        if clients:
+            groups["Wi-Fi"]=[(self.names.get(m) or c.get("name") or "Wi-Fi",
+                             sum(t>self.last-86400 for t in c.get("drops",[]))<3)
+                             for m,c in self.state["clients"].items() if self.last-c["sample"]<100]
+        lost=[name for name,count in self.pending.items() if count and name.startswith("port") and name[4:].isdigit()]
+        for name in lost:
+            groups["Helyi hálózat"].append((name[4:]+". port",False))
+        parts=[dict(name=k,value=round(100*sum(v for _,v in items)/len(items)),
+                    failures=[n for n,v in items if not v],count=len(items))
+               for k,items in groups.items() if items]
+        total=round(sum(x["value"] for x in parts)/len(parts)) if parts else None
+        return dict(total=total,parts=parts)
+
     def summary(self):
-        return {key:self.current.get(key) for key in ("time","issues","rows")}
+        return dict(score=self.score(),**{key:self.current.get(key) for key in ("time","issues","rows")})
 
     def history(self,at):
         frames=self.state.get("frames",[])

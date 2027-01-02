@@ -1,5 +1,7 @@
 # Casa Network
 
+[0.13.0 · Állapotpontszám, fizikai térkép és mentés](notes/v0.13.0.md)
+
 [0.12.0 · Eszközelőzmények, helyreállás és KAON mértékegység](notes/v0.12.0.md)
 
 [0.11.2 · TP-Link kapcsolati állapot és újrapróbálás](notes/v0.11.2.md)

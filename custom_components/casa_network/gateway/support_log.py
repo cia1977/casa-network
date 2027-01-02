@@ -12,7 +12,7 @@ import ssl
 from .registry import DOMAIN, MODELS, entry_model
 
 # Keep in step with the manifest at release. No file read on HA event loop.
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 KEY = f"{DOMAIN}.support_log"
 MAX_EVENTS = 128
 MAX_ENTRIES = 64

@@ -97,3 +97,18 @@ async def watch_test():
     watch.sync({})
     assert events==[(mac,"Teszt"),(mac,None)]*2 and not watch.states
 asyncio.run(watch_test())
+
+import sys,types,importlib,json
+pkg=types.ModuleType("offline_casa")
+pkg.__path__=[str(root)]
+sys.modules["offline_casa"]=pkg
+backup=importlib.import_module("offline_casa.settings_backup")
+book=dict(links={},profiles={},labels={},layout=[5,2],events=["private"])
+data=dict(srm=dict(password="private"),health=dict(nas_port=29000,enabled=True,password="private"))
+out=backup.bundle(book,data)
+assert "private" not in json.dumps(out) and backup.validate(out)==out
+for bad in [dict(out,book=dict(out["book"],layout=[5,5])),dict(out,health={"custom":"x=1.1.1.1"}),dict(out,health={"enabled":"no"}),dict(out,insights=dict(secret="x"))]:
+    try:backup.validate(bad)
+    except ValueError:pass
+    else:raise AssertionError(bad)
+print("OK: settings backup, excluded keys, malformed layout, LAN validation")

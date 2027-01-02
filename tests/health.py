@@ -106,3 +106,10 @@ for unit,expected in [("auto",79),("f",26.1),("c",79)]:
     assert norm({"temp_raw":79,"temperature":79},unit,"temperature")["temperature"]==expected
 assert norm({"temp_raw":79,"modem_temp":26.1},"f","modem_temp")["modem_temp"]==26.1
 print("OK: manual units, outage intervals, recovery, custom LAN targets")
+
+assert h.score()["total"]==100
+runtime["nvr"]=Obj(data={"channels":[dict(id=1,online=False),dict(id=2,online=False)],"watched":[1]})
+sample(4140,False,False,Modem=dict(ok=False))
+assert h.score()["total"]<100 and len(h.current["issues"])==2 and "Kamera 2" not in h.current["rows"]
+assert any("modem" in issue for issue in h.current["issues"])
+print("OK: score, modem correlation, watched cameras")
